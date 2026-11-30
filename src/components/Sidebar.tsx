@@ -127,43 +127,43 @@ const Sidebar: React.FC<SidebarProps> = ({ sidebarOpen, onCloseSidebar }) => {
         onClick={onCloseSidebar}
       />
 
-      {/* Sidebar */}
+      {/* Sidebar — FollOps navy gradient (WP-FOLLOPS-REDESIGN Phase 2) */}
       <aside className={`
-        fixed top-0 left-0 z-50 h-full w-64 bg-gray-900 border-r border-gray-800/50
+        fixed top-0 left-0 z-50 h-full w-64 bg-gradient-to-b from-surface-1 to-navy-ink border-r border-line
         flex flex-col transition-all duration-300 shrink-0
         ${collapsed ? 'lg:w-20' : 'lg:w-64'}
         lg:static lg:translate-x-0
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
 
-        {/* Logo */}
-        <div className="h-16 flex items-center justify-between px-3 border-b border-gray-800/50 flex-shrink-0">
+        {/* Logo — FollOps wordmark (BRAND.md secondary-attribution rule) */}
+        <div className="h-16 flex items-center justify-between px-3 border-b border-line flex-shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-gradient-to-br from-amber-400 to-orange-500 rounded-lg flex items-center justify-center font-black text-black text-sm shadow-lg">
-              DH
+            <div className="w-9 h-9 bg-gold rounded-lg flex items-center justify-center font-black text-navy-ink text-sm shadow-lg shadow-gold/20">
+              F
             </div>
             <div className={collapsed ? 'lg:hidden' : ''}>
-              <p className="text-white font-bold text-sm leading-tight">SalesTrail</p>
-              <p className="text-gray-500 text-[10px]">Dirty Hand Designs</p>
+              <p className="text-text-hi font-bold text-sm leading-tight font-display">FollOps</p>
+              <p className="text-text-low text-[10px]">by Dirty Hand Designs</p>
             </div>
           </div>
           <button
             onClick={onCloseSidebar}
             aria-label="Close navigation"
-            className="lg:hidden p-1.5 text-gray-500 hover:text-white hover:bg-gray-800 rounded-lg transition-colors"
+            className="lg:hidden p-1.5 text-text-low hover:text-text-hi hover:bg-surface-2 rounded-lg transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} className="hidden lg:flex items-center justify-center p-2 mx-3 mt-2 text-gray-400 hover:text-white rounded-lg hover:bg-gray-800">
+        <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} className="hidden lg:flex items-center justify-center p-2 mx-3 mt-2 text-text-mid hover:text-text-hi rounded-lg hover:bg-surface-2">
           {collapsed ? <PanelLeftOpen className="w-5 h-5"/> : <><PanelLeftClose className="w-5 h-5"/><span className="ml-2 text-xs">Collapse menu</span></>}
         </button>
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           {sections.map(section => (
             <div key={section} className="mb-6">
-              <p className={`${collapsed ? 'lg:sr-only' : ''} text-[9px] uppercase tracking-widest text-gray-600 font-bold px-3 pb-2`}>
+              <p className={`${collapsed ? 'lg:sr-only' : ''} text-[9px] uppercase tracking-widest text-text-low font-bold px-3 pb-2`}>
                 {section}
               </p>
               <div className="space-y-0.5">
@@ -183,15 +183,15 @@ const Sidebar: React.FC<SidebarProps> = ({ sidebarOpen, onCloseSidebar }) => {
                         className={`
                           w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200
                           ${isActive
-                            ? 'bg-gradient-to-r from-amber-500/20 to-orange-500/10 text-amber-400 shadow-sm'
-                            : 'text-gray-400 hover:text-white hover:bg-gray-800/60'
+                            ? 'bg-surface-3 text-gold shadow-sm'
+                            : 'text-text-mid hover:text-text-hi hover:bg-surface-2'
                           }
                         `}
                       >
                         <Icon className="w-5 h-5 flex-shrink-0" aria-hidden="true" />
                         <span className={collapsed ? 'lg:hidden' : ''}>{item.label}</span>
                         {item.path === '/tasks' && (
-                          <span className={`${collapsed ? 'lg:hidden' : ''} ml-auto text-[9px] bg-red-500 text-white w-5 h-5 rounded-full flex items-center justify-center font-bold animate-pulse`}>
+                          <span className={`${collapsed ? 'lg:hidden' : ''} ml-auto text-[9px] bg-danger text-white w-5 h-5 rounded-full flex items-center justify-center font-bold animate-pulse`}>
                             {(state.tasks || []).filter((t: any) => !t.completed && new Date(t.dueDate) < new Date()).length || ''}
                           </span>
                         )}
@@ -207,27 +207,27 @@ const Sidebar: React.FC<SidebarProps> = ({ sidebarOpen, onCloseSidebar }) => {
         </nav>
 
         {/* User Profile */}
-        <div className="p-3 border-t border-gray-800/50 flex-shrink-0">
-          <div className={`flex items-center gap-3 px-3 py-2.5 rounded-lg bg-gray-800/40 ${collapsed ? 'lg:flex-col lg:px-0' : ''}`}>
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-black font-bold text-sm uppercase flex-shrink-0">
+        <div className="p-3 border-t border-line flex-shrink-0">
+          <div className={`flex items-center gap-3 px-3 py-2.5 rounded-lg bg-surface-2/60 ${collapsed ? 'lg:flex-col lg:px-0' : ''}`}>
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-gold to-iblue flex items-center justify-center text-navy-ink font-bold text-sm uppercase flex-shrink-0">
               {user?.name?.[0] || 'U'}
             </div>
             <div className={`flex-1 min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
-              <p className="text-sm font-semibold text-white truncate">{user?.name || 'User'}</p>
-              <p className="text-[10px] text-gray-500 capitalize">
+              <p className="text-sm font-semibold text-text-hi truncate">{user?.name || 'User'}</p>
+              <p className="text-[10px] text-text-low capitalize">
                 {user?.role === 'owner' ? '👑 Owner' : user?.role === 'manager' ? '🏆 Manager' : '💼 Sales Rep'}
               </p>
             </div>
             <button
               onClick={() => { setShowChangePw(true); setCpError(''); setCpSuccess(false); }}
-              className="p-1.5 text-gray-500 hover:text-amber-400 hover:bg-amber-500/10 rounded-lg transition-colors flex-shrink-0"
+              className="p-1.5 text-text-low hover:text-gold hover:bg-gold/10 rounded-lg transition-colors flex-shrink-0"
               title="Change Password"
             >
               <KeyRound className="w-4 h-4" />
             </button>
             <button
               onClick={handleLogout}
-              className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors flex-shrink-0"
+              className="p-1.5 text-text-low hover:text-danger hover:bg-danger/10 rounded-lg transition-colors flex-shrink-0"
               title="Sign Out"
             >
               <LogOut className="w-4 h-4" />
@@ -236,64 +236,64 @@ const Sidebar: React.FC<SidebarProps> = ({ sidebarOpen, onCloseSidebar }) => {
         </div>
       </aside>
 
-      {/* Change Password Modal */}
+      {/* Change Password Modal — FollOps surface tokens */}
       {showChangePw && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-sm bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between p-5 border-b border-gray-800">
+          <div className="w-full max-w-sm bg-surface-1 border border-line rounded-2xl shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between p-5 border-b border-line">
               <div className="flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-amber-400" />
-                <h3 className="text-sm font-semibold text-white">
+                <KeyRound className="w-4 h-4 text-gold" />
+                <h3 className="text-sm font-semibold text-text-hi font-display">
                   {isForced ? 'Set Your Password' : 'Change Password'}
                 </h3>
               </div>
               {/* Hide X when forced — user must change before continuing */}
               {!isForced && (
-                <button onClick={() => setShowChangePw(false)} className="p-1 text-gray-500 hover:text-white rounded-lg transition-colors">
+                <button onClick={() => setShowChangePw(false)} className="p-1 text-text-low hover:text-text-hi rounded-lg transition-colors">
                   <X className="w-4 h-4" />
                 </button>
               )}
             </div>
             <div className="p-5">
               {isForced && !cpSuccess && (
-                <div className="flex items-start gap-2 text-amber-400 text-xs bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 mb-4">
+                <div className="flex items-start gap-2 text-gold text-xs bg-gold/10 border border-gold/20 rounded-xl p-3 mb-4">
                   <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
                   <span>You're using a temporary password. Please set a new one before continuing — enter the temporary password in the "Current Password" field.</span>
                 </div>
               )}
               {cpSuccess ? (
                 <div className="flex flex-col items-center gap-3 py-4">
-                  <CheckCircle className="w-10 h-10 text-green-400" />
-                  <p className="text-green-400 font-medium text-sm">Password changed successfully</p>
+                  <CheckCircle className="w-10 h-10 text-ok" />
+                  <p className="text-ok font-medium text-sm">Password changed successfully</p>
                 </div>
               ) : (
                 <form onSubmit={handleChangePassword} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-gray-400 mb-1.5">
+                    <label className="block text-xs font-medium text-text-mid mb-1.5">
                       {isForced ? 'Temporary Password' : 'Current Password'}
                     </label>
                     <input type="password" value={cpCurrent} onChange={e => setCpCurrent(e.target.value)} required
-                      className="w-full bg-gray-800 border border-gray-700 rounded-xl py-2.5 px-3 text-white text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+                      className="w-full bg-surface-2 border border-line rounded-xl py-2.5 px-3 text-text-hi text-sm placeholder-text-low focus:outline-none focus:ring-2 focus:ring-gold/50" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-400 mb-1.5">New Password</label>
+                    <label className="block text-xs font-medium text-text-mid mb-1.5">New Password</label>
                     <input type="password" value={cpNew} onChange={e => setCpNew(e.target.value)} required
                       placeholder="Min. 8 characters"
-                      className="w-full bg-gray-800 border border-gray-700 rounded-xl py-2.5 px-3 text-white text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+                      className="w-full bg-surface-2 border border-line rounded-xl py-2.5 px-3 text-text-hi text-sm placeholder-text-low focus:outline-none focus:ring-2 focus:ring-gold/50" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-400 mb-1.5">Confirm New Password</label>
+                    <label className="block text-xs font-medium text-text-mid mb-1.5">Confirm New Password</label>
                     <input type="password" value={cpConfirm} onChange={e => setCpConfirm(e.target.value)} required
-                      className="w-full bg-gray-800 border border-gray-700 rounded-xl py-2.5 px-3 text-white text-sm placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+                      className="w-full bg-surface-2 border border-line rounded-xl py-2.5 px-3 text-text-hi text-sm placeholder-text-low focus:outline-none focus:ring-2 focus:ring-gold/50" />
                   </div>
                   {cpError && (
-                    <div className="flex items-center gap-2 text-red-400 text-xs">
+                    <div className="flex items-center gap-2 text-danger text-xs">
                       <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                       {cpError}
                     </div>
                   )}
                   <button type="submit" disabled={cpLoading}
-                    className="w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-black font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 text-sm">
+                    className="w-full bg-gold hover:bg-gold-soft disabled:opacity-60 text-navy-ink font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 text-sm">
                     {cpLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                     {cpLoading ? 'Updating…' : isForced ? 'Set Password & Continue' : 'Update Password'}
                   </button>
