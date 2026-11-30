@@ -95,7 +95,7 @@ const Login: React.FC = () => {
           {needsSetup ? (
             <>
               <div className="text-center mb-8">
-                <h1 className="text-2xl font-bold text-white mb-2">Welcome to DHD SalesTrail</h1>
+                <h1 className="text-2xl font-bold text-white mb-2">Welcome to FollOps</h1>
                 <p className="text-gray-400 text-sm">Create your owner account to get started</p>
               </div>
 
@@ -116,7 +116,7 @@ const Login: React.FC = () => {
                   <div>
                     <label className="block text-xs font-medium text-gray-400 mb-1.5">Your Name</label>
                     <input type="text" value={setupName} onChange={e => setSetupName(e.target.value)} required
-                      placeholder="e.g. DHD Admin"
+                      placeholder="e.g. FollOps Admin"
                       className="w-full bg-gray-800 border border-gray-700 rounded-xl py-3 px-4 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
                   </div>
                   <div>
@@ -170,8 +170,8 @@ const Login: React.FC = () => {
             /* Normal login */
             <>
               <div className="text-center mb-10">
-                <h1 className="text-2xl font-bold text-white mb-2">DHD SalesTrail</h1>
-                <p className="text-gray-400">Sign in to your sales dashboard</p>
+                <h1 className="text-2xl font-bold text-white mb-2">FollOps</h1>
+                <p className="text-gray-400">Never miss the next opportunity</p>
               </div>
 
               <form onSubmit={handleLogin} className="space-y-6">
@@ -212,6 +212,9 @@ const Login: React.FC = () => {
 
               <p className="mt-6 text-center text-xs text-gray-500">
                 Forgot your password? Ask your administrator to reset it in Settings → Team.
+              </p>
+              <p className="mt-2 text-center text-xs text-gray-600">
+                FollOps by Dirty Hand Designs
               </p>
             </>
           )}
