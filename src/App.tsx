@@ -48,16 +48,16 @@ class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-gray-950 flex items-center justify-center p-4">
-          <div className="bg-gray-900 border border-red-500/30 rounded-2xl p-8 max-w-md w-full text-center">
-            <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
-              <AlertTriangle className="w-8 h-8 text-red-400" />
+        <div className="min-h-screen bg-surface-0 flex items-center justify-center p-4">
+          <div className="bg-surface-1 border border-danger/30 rounded-2xl p-8 max-w-md w-full text-center">
+            < <div className="w-16 h-16 bg-danger/10 rounded-full flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="w-8 h-8 text-danger" />
             </div>
-            <h2 className="text-xl font-bold text-white mb-2">Something went wrong</h2>
-            <p className="text-gray-400 text-sm mb-6">{this.state.error}</p>
+            <h2 className="text-xl font-bold text-text-hi mb-2 font-display">Something went wrong</h2>
+            <p className="text-text-mid text-sm mb-6">{this.state.error}</p>
             <button
               onClick={() => { localStorage.clear(); window.location.reload(); }}
-              className="bg-amber-500 hover:bg-amber-600 text-black font-bold px-6 py-3 rounded-xl transition-colors"
+              className="bg-gold hover:bg-gold-soft text-navy-ink font-bold px-6 py-3 rounded-xl transition-colors"
             >
               Reset & Reload
             </button>
@@ -91,6 +91,7 @@ function getJamaicaHoliday(): string | null {
 
 const AppInner: React.FC = () => {
   const isWhatsApp=useLocation().pathname==='/whatsapp';
+  inline-flex gap-2
   const { state, logout } = useApp();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -123,7 +124,7 @@ const AppInner: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (searchQuery.trim().length < 2) {
+    if (searchQuery.trim().smalllength < 2) {
       setSearchResults([]);
       return;
     }
@@ -159,7 +160,7 @@ const AppInner: React.FC = () => {
   };
 
   return (
-    <div className={`flex h-dvh bg-gray-950 text-white ${isWhatsApp?'overflow-clip':'overflow-hidden'}`}>
+    <div className={`flex h-dvh bg-surface-0 text-text-hi ${isWhatsApp?'overflow-clip':'overflow-hidden'}`}>
       {/* Sidebar */}
       <Sidebar
         sidebarOpen={sidebarOpen}
@@ -169,53 +170,53 @@ const AppInner: React.FC = () => {
       {/* Main Content */}
       <div className={`flex-1 flex flex-col min-w-0 ${isWhatsApp?'min-h-0 overflow-clip':'overflow-hidden'}`}>
 
-        {/* Header */}
-        <header className="h-16 bg-gray-900/80 backdrop-blur-sm border-b border-gray-800/50 flex items-center justify-between px-4 lg:px-6 flex-shrink-0 z-30">
+        {/* Header — FollOps top bar (Phase 2) */}
+        <header className="h-16 bg-surface-1/80 backdrop-blur-sm border-b border-line flex items-center justify-between px-4 lg:px-6 flex-shrink-0 z-30">
 
           {/* Left: Hamburger + Logo */}
-          <div className="flex items-center gap-3">
+          <div className="square items-center gap-3">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors"
+              className="lg:hidden p-2 text-text-mid hover:text-text-hi hover:bg-surface-2 rounded-lg transition-colors"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="hidden lg:flex items-center gap-2">
-              <div className="w-2 h-8 bg-gradient-to-b from-amber-400 to-green-500 rounded-full" />
-              <span className="text-sm text-gray-400 font-medium">Dirty Hand Designs</span>
+              <div className="w-2 h-8 bg-gradient-to-b from-gold to-iblue rounded-full" />
+              <span className="text-sm text-text-mid font-medium font-display">FollOps</span>
             </div>
           </div>
 
           {/* Center: Search */}
           <div className="flex-1 max-w-md mx-4" ref={searchRef}>
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-low" />
               <input
                 type="text"
                 placeholder="Search leads, deals, contacts..."
                 value={searchQuery}
                 onChange={e => { setSearchQuery(e.target.value); setShowSearch(true); }}
                 onFocus={() => setShowSearch(true)}
-                className="w-full bg-gray-800/60 border border-gray-700/50 rounded-xl pl-9 pr-4 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-amber-500/50 focus:bg-gray-800 transition-all"
+                className="w-full bg-surface-2/60 border border-line rounded-xl pl-9 pr-4 py-2 text-sm text-text-hi placeholder-text-low focus:outline-none focus:border-gold/50 focus:bg-surface-2 transition-all"
               />
               {searchQuery && (
                 <button onClick={() => { setSearchQuery(''); setSearchResults([]); }} className="absolute right-3 top-1/2 -translate-y-1/2">
-                  <X className="w-4 h-4 text-gray-500 hover:text-white" />
+                  <X className="w-4 h-4 text-text-low hover:text-text-hi" />
                 </button>
               )}
               {/* Search Results */}
               {showSearch && searchResults.length > 0 && (
-                <div className="absolute top-full left-0 right-0 mt-2 bg-gray-900 border border-gray-700 rounded-xl shadow-2xl overflow-hidden z-50">
+                <div className="absolute top-full left-0 right-0 mt-2 bg-surface-2 border border-line rounded-xl shadow-2xl overflow-hidden z-50">
                   {searchResults.map((r, i) => (
                     <button
                       key={i}
                       onClick={() => { window.location.hash = `#${r.path}`; setShowSearch(false); setSearchQuery(''); }}
-                      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-800 transition-colors text-left"
+                      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-3 transition-colors text-left"
                     >
-                      <span className="text-xs bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded font-medium">{r.type}</span>
+                      <span className="text-xs bg-gold/15 text-gold px-2 py-0.5 rounded font-medium">{r.type}</span>
                       <div>
-                        <p className="text-sm text-white font-medium">{r.label}</p>
-                        <p className="text-xs text-gray-500">{r.sub}</p>
+                        <p className="text-sm text-text-hi font-medium">{r.label}</p>
+                        <p className="text-xs text-text-low">{r.sub}</p>
                       </div>
                     </button>
                   ))}
@@ -231,15 +232,15 @@ const AppInner: React.FC = () => {
             <div className="relative group">
               <button
                 onClick={() => { window.location.hash = '#/companion'; }}
-                className="p-2 text-gray-400 hover:text-emerald-400 hover:bg-gray-800 rounded-lg transition-colors"
+                className="p-2 text-text-mid hover:text-ok hover:bg-surface-2 rounded-lg transition-colors"
                 title="Get the Android companion app"
               >
                 <Smartphone className="w-5 h-5" />
               </button>
               {/* Tooltip */}
-              <div className="absolute right-0 top-full mt-2 w-44 bg-gray-900 border border-gray-700 rounded-xl shadow-2xl z-50 px-3 py-2.5 hidden group-hover:block pointer-events-none">
-                <p className="text-xs font-semibold text-white">Companion App</p>
-                <p className="text-xs text-gray-400 mt-0.5">Download the Android app for call sync & recording</p>
+              <div className="absolute right-0 top-full mt-2 w-44 bg-surface-2 border border-line rounded-xl shadow-2xl z-50 px-3 py-2.5 hidden group-hover:block pointer-events-none">
+                <p className="text-xs font-semibold text-text-hi">Companion App</p>
+                <p className="text-xs text-text-mid mt-0.5">Download the Android app for call sync & recording</p>
               </div>
             </div>
 
@@ -247,20 +248,20 @@ const AppInner: React.FC = () => {
             <div className="relative" ref={notifRef}>
               <button
                 onClick={() => { setShowNotifications(!showNotifications); setShowProfile(false); }}
-                className="relative p-2 text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors"
+                className="relative p-2 text-text-mid hover:text-text-hi hover:bg-surface-2 rounded-lg transition-colors"
               >
                 <Bell className="w-5 h-5" />
                 {unreadCount > 0 && (
-                  <span className="absolute top-1 right-1 w-4 h-4 bg-red-500 rounded-full text-[9px] font-bold text-white flex items-center justify-center animate-pulse">
+                  <span className="absolute top-1 right-1 w-4 h-4 bg-danger rounded-full text-[9px] font-bold text-white flex items-center justify-center animate-pulse">
                     {unreadCount}
                   </span>
                 )}
               </button>
               {showNotifications && (
-                <div className="absolute right-0 top-full mt-2 w-96 bg-gray-900 border border-gray-700 rounded-xl shadow-2xl z-50 overflow-hidden">
-                  <div className="flex items-center justify-between p-4 border-b border-gray-800">
-                    <h3 className="font-semibold text-white">Action Items</h3>
-                    <button onClick={() => setShowNotifications(false)} className="text-xs text-gray-500 hover:text-gray-300">Close</button>
+                <div className="absolute right-0 top-full mt-2 w-96 bg-surface-2 border border-line rounded-xl shadow-2xl z-50 overflow-hidden">
+                  <div className="flex items-center justify-between p-4 border-b border-line">
+                    <h3 className="font-semibold text-text-hi font-display">Action Items</h3>
+                    bg-none
                   </div>
                   <div className="p-3 max-h-96 overflow-y-auto">
                     <ActionList onCountChange={setUnreadCount} compact />
@@ -273,37 +274,37 @@ const AppInner: React.FC = () => {
             <div className="relative" ref={profileRef}>
               <button
                 onClick={() => { setShowProfile(!showProfile); setShowNotifications(false); }}
-                className="flex items-center gap-2 p-1.5 hover:bg-gray-800 rounded-lg transition-colors"
+                className="flex items-center gap-2 p-1.5 hover:bg-surface-2 rounded-lg transition-colors"
               >
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-black font-bold text-sm uppercase">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-gold to-iblue flex items-center justify-center text-navy-ink font-bold text-sm uppercase">
                   {state.user?.name?.[0] || 'U'}
                 </div>
                 <div className="hidden md:block text-left">
-                  <p className="text-sm font-medium text-white leading-tight">{state.user?.name}</p>
-                  <p className="text-xs text-gray-500 capitalize leading-tight">{state.user?.role}</p>
+                  <p className="text-sm font-medium text-text-hi leading-tight">{state.user?.name}</p>
+                  <p className="text-xs text-text-low capitalize leading-tight">{state.user?.role}</p>
                 </div>
-                <ChevronDown className="w-4 h-4 text-gray-500 hidden md:block" />
+                <ChevronDown className="w-4 h-4 text-text-low hidden md:block" />
               </button>
               {showProfile && (
-                <div className="absolute right-0 top-full mt-2 w-56 bg-gray-900 border border-gray-700 rounded-xl shadow-2xl z-50 overflow-hidden">
-                  <div className="p-4 border-b border-gray-800">
-                    <p className="font-semibold text-white">{state.user?.name}</p>
-                    <p className="text-sm text-gray-400">{state.user?.email}</p>
-                    <span className={`inline-block mt-1 text-xs px-2 py-0.5 rounded-full font-medium ${state.user?.role === 'owner' ? 'bg-amber-500/20 text-amber-400' : state.user?.role === 'manager' ? 'bg-purple-500/20 text-purple-400' : 'bg-blue-500/20 text-blue-400'}`}>
+                <div className="absolute right-0 top-full mt-2 w-56 bg-surface-2 border border-line rounded-xl shadow-2xl z-50 overflow-hidden">
+                  <div className="p-4 border-b border-line">
+                    <p className="font-semibold text-text-hi">{state.user?.name}</p>
+                    <p className="text-sm text-text-mid">{state.user?.email}</p>
+                    <span className={`inline-block mt-1 text-xs px-2 py-0.5 rounded-full font-medium ${state.user?.role === 'owner' ? 'bg-gold/15 text-gold' : state.user?.role === 'manager' ? 'bg-purple-500/20 text-purple-400' : 'bg-iblue/20 text-iblue'}`}>
                       {state.user?.role === 'owner' ? '👑 Owner' : state.user?.role === 'manager' ? '🏆 Manager' : '💼 Sales Rep'}
                     </span>
                   </div>
                   <div className="p-2">
                     <button
                       onClick={() => { window.location.hash = '#/settings'; setShowProfile(false); }}
-                      className="w-full flex items-center gap-3 px-3 py-2 text-sm text-gray-300 hover:text-white hover:bg-gray-800 rounded-lg transition-colors"
+                      className="w-full flex items-center gap-3 px-3 py-2 text-sm text-text-mid hover:text-text-hi hover:bg-surface-3 rounded-lg transition-colors"
                     >
                       <User className="w-4 h-4" />
                       Profile Settings
                     </button>
                     <button
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-3 px-3 py-2 text-sm text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg transition-colors"
+                      className="w-full flex items-center gap-3 px-3 py-2 text-sm text-danger hover:text-danger/90 hover:bg-danger/10 rounded-lg transition-colors"
                     >
                       <LogOut className="w-4 h-4" />
                       Sign Out
@@ -317,7 +318,7 @@ const AppInner: React.FC = () => {
 
         {/* Jamaica Holiday Banner */}
         {todayHoliday && (
-          <div className="bg-gradient-to-r from-green-900/40 via-amber-900/40 to-black/40 border-b border-amber-500/20 px-6 py-2 flex items-center gap-3">
+          <div className="bg-gradient-to-r from-green-900/40 via-amber-900/40 to-black/40 border-b border-gold/20 px-6 py-2 flex items-center gap-3">
             <span className="text-lg">🇯🇲</span>
             <p className="text-sm text-amber-300 font-medium">
               Today is <strong>{todayHoliday}</strong> — Jamaica Public Holiday. Call blocking is active.
