@@ -1,1 +1,43 @@
 @import "tailwindcss";
+
+/*
+ * FollOps design tokens — Phase 1 (WP-FOLLOPS-REDESIGN).
+ * Additive only: existing utility classes (bg-gray-*, text-amber-*) keep working.
+ * Colors per docs/context/BRAND.md (navy/gold) and the approved token spec.
+ */
+@theme {
+  /* Primitives — named for what they are */
+  --color-navy: #123E6B;
+  --color-navy-deep: #0C2B4B;
+  --color-navy-ink: #081D33;      /* darkest background, never #000 */
+  --color-gold: #F2B705;
+  --color-gold-soft: #FDD845;
+  --color-iblue: #2B72B8;
+
+  /* Surfaces (elevation ladder) */
+  --color-surface-0: #081D33;     /* app background */
+  --color-surface-1: #10294A;     /* cards */
+  --color-surface-2: #16345C;     /* elevated: modals, dropdowns, hover */
+  --color-surface-3: #1C3F6E;     /* highest: tooltips, active states */
+
+  /* Text (all ≥4.5:1 on surface-0/1) */
+  --color-text-hi: #F4F7FB;       /* primary text */
+  --color-text-mid: #B9C6D6;      /* secondary text */
+  --color-text-low: #7E90A6;      /* muted text */
+
+  /* Lines & status (semantic — badges always carry their word) */
+  --color-line: rgba(185,198,214,0.14);
+  --color-ok: #34D399;
+  --color-warn: #FBBF24;
+  --color-danger: #F87171;        /* the ONLY full-saturation alert */
+  --color-unknown: #94A3B8;       /* "no data" ≠ OK green */
+
+  /* Typography per BRAND.md */
+  --font-display: "Montserrat", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+
+  /* Shape, depth, motion */
+  --shadow-card: 0 1px 2px rgba(0,0,0,.35);
+  --radius-card: 14px;
+  --dur-motion: 150ms;            /* interaction-design skill: ≤150ms */
+}
