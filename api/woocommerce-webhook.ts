@@ -1,21 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import { createHmac } from 'crypto';
+import { verifyWooSignature } from '../src/lib/webhook-security.js';
 
 // Self-contained Supabase client — does NOT import from src/lib/supabase (Vite-only)
 const _supabaseUrl = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
 const _supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
 const supabase = _supabaseUrl && _supabaseKey ? createClient(_supabaseUrl, _supabaseKey) : null;
 
+// SECURITY (Step 13, SECURITY.md): when this secret is set in the Vercel env,
+// unsigned or wrongly-signed deliveries are rejected. Fail-closed by design.
 const WC_WEBHOOK_SECRET = process.env.WC_WEBHOOK_SECRET || '';
-
-function verifySignature(body: string, signature: string): boolean {
-  if (!WC_WEBHOOK_SECRET) return true; // skip verification if secret not set
-  const expected = createHmac('sha256', WC_WEBHOOK_SECRET)
-    .update(body, 'utf8')
-    .digest('base64');
-  return expected === signature;
-}
 
 const stageMap: Record<string, string> = {
   pending: 'New Lead',
@@ -33,11 +27,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  // Verify HMAC signature if secret is configured
-  const signature = req.headers['x-wc-webhook-signature'] as string || '';
-  const rawBody = JSON.stringify(req.body);
-  if (signature && !verifySignature(rawBody, signature)) {
-    return res.status(401).json({ error: 'Invalid signature' });
+  // Fail-closed HMAC verification (SECURITY.md Step 13):
+  //  - secret configured  -> signature header is REQUIRED and must verify
+  //  - secret unconfigured -> 503, do NOT silently accept unauthenticated writes.
+  if (WC_WEBHOOK_SECRET) {
+    const rawBody = typeof req.body === 'string' ? req.body : '';
+    const ok = verifyWooSignature({
+      rawBody,
+      parsedBody: req.body,
+      signature: req.headers['x-wc-webhook-signature'],
+      secret: WC_WEBHOOK_SECRET,
+    });
+    if (!ok) {
+      // WooCommerce expects 2xx on accepted deliveries only; 401 makes it retry.
+      return res.status(401).json({ error: 'Invalid signature' });
+    }
+  } else {
+    // No active webhook exists today (TASK_BOARD: only a disabled Make.com one),
+    // so refusing all deliveries until the secret is set cannot break production.
+    return res.status(503).json({ error: 'Webhook not configured' });
   }
 
   const topic = req.headers['x-wc-webhook-topic'] as string || '';
