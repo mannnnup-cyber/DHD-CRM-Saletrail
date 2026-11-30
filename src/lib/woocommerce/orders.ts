@@ -155,6 +155,63 @@ export interface WooFailure {
   hint: string;
   /** WooCommerce error code when the body was JSON, e.g. woocommerce_rest_authentication_error. */
   wcCode?: string;
+  /** Security layer identified from a 403 block page (e.g. "Cloudflare"), when recognisable. */
+  blockedBy?: string;
+}
+
+export interface BlockerInfo {
+  name: string;
+  /** Specific steps for that product. */
+  hint: string;
+}
+
+const NO_IP_ALLOWLIST = 'Do not allowlist by IP: Vercel’s addresses change. Match on the path /wp-json/wc/ instead.';
+
+/**
+ * Recognise which security layer produced a 403 block page, from response
+ * headers and body. Heuristic and deliberately conservative: returns null
+ * unless a vendor marker is present. Never returns any of the page content.
+ */
+export function detectBlocker(input: { server?: string; cfRay?: string; body?: string }): BlockerInfo | null {
+  const server = input.server ?? '';
+  const body = input.body ?? '';
+  if (input.cfRay || /cloudflare/i.test(server) || /cloudflare|cf-ray|cf-error-details/i.test(body)) {
+    return {
+      name: 'Cloudflare',
+      hint: `In Cloudflare → Security → Events, find the blocked request to /wp-json/wc/ and note which feature blocked it. Then add a WAF custom rule with action Skip/Allow for URI path starting with /wp-json/wc/, or turn off Bot Fight Mode / Super Bot Fight Mode for that path. ${NO_IP_ALLOWLIST}`,
+    };
+  }
+  if (/wordfence/i.test(body)) {
+    return {
+      name: 'Wordfence',
+      hint: `In WordPress → Wordfence → Tools → Live Traffic (filter: Blocked) see which rule fired, then add /wp-json/wc/ under Firewall → All Firewall Options → Allowlisted URLs, or relax the rule. ${NO_IP_ALLOWLIST}`,
+    };
+  }
+  if (/imunify360/i.test(body) || /imunify360/i.test(server)) {
+    return {
+      name: 'Imunify360 (host firewall)',
+      hint: 'Your hosting provider’s Imunify360 firewall is blocking it. Ask hosting support to whitelist or disable the matching rule for requests to /wp-json/wc/, quoting the time of your test.',
+    };
+  }
+  if (/sucuri/i.test(body) || /sucuri/i.test(server)) {
+    return {
+      name: 'Sucuri firewall',
+      hint: `In the Sucuri dashboard → Firewall → Access Control / Whitelist, allow requests to /wp-json/wc/. ${NO_IP_ALLOWLIST}`,
+    };
+  }
+  if (/mod_security|modsecurity|not acceptable/i.test(body)) {
+    return {
+      name: 'ModSecurity (host firewall)',
+      hint: 'The host’s ModSecurity rules are blocking it. Ask hosting support to disable the rule that matches the request to /wp-json/wc/ (give them the time of your test), or disable ModSecurity for the site in your control panel.',
+    };
+  }
+  return null;
+}
+
+/** The block page's <title>, tag-stripped and capped, to help identify an unknown blocker. */
+export function blockPageTitle(body: string): string {
+  const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(body);
+  return m ? stripTags(m[1]).slice(0, 80) : '';
 }
 
 const stripTags = (s: string): string => s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -171,6 +228,9 @@ export function classifyWooFailure(input: {
   status: number;
   contentType?: string;
   body?: string;
+  /** Response headers that fingerprint a security layer (optional). */
+  server?: string;
+  cfRay?: string;
 }): WooFailure {
   const { status } = input;
   const body = input.body ?? '';
@@ -204,9 +264,18 @@ export function classifyWooFailure(input: {
   }
 
   if (status === 403) {
+    const blocker = detectBlocker({ server: input.server, cfRay: input.cfRay, body });
+    if (blocker) {
+      return {
+        error: `The request was blocked before it reached WooCommerce (403) — by ${blocker.name}`,
+        hint: `${blocker.hint} Regenerating the API key will not fix this.`,
+        blockedBy: blocker.name,
+      };
+    }
+    const title = blockPageTitle(body);
     return {
       error: 'The request was blocked before it reached WooCommerce (403)',
-      hint: 'A firewall or security layer (Cloudflare, ModSecurity/Imunify360, Wordfence, host WAF) is refusing server-to-server calls to /wp-json/wc/. Allow that path (or Vercel traffic) in the store’s security settings; regenerating the key will not fix this.',
+      hint: `A firewall or security layer (Cloudflare, ModSecurity/Imunify360, Wordfence, host WAF) is refusing server-to-server calls to /wp-json/wc/ and could not be identified automatically${title ? ` (block page title: "${title}")` : ''}. Check the store’s firewall/security logs for a blocked request to /wp-json/wc/ at the time of your test and allow that path. Regenerating the API key will not fix this.`,
     };
   }
 

@@ -58,15 +58,22 @@ async function wcFetch(path: string, timeoutMs = 20_000): Promise<Response> {
 /** Respond with an actionable explanation of a failed WooCommerce call. */
 async function upstreamFailure(res: VercelResponse, r: Response, what: string) {
   const body = await r.text().catch(() => '');
-  const info = classifyWooFailure({ status: r.status, contentType: r.headers.get('content-type') || '', body });
-  // Status and WooCommerce error code only — no body, URL or credentials.
-  console.error(`[woocommerce] ${what} failed: HTTP ${r.status}${info.wcCode ? ` (${info.wcCode})` : ''}`);
+  const info = classifyWooFailure({
+    status: r.status,
+    contentType: r.headers.get('content-type') || '',
+    body,
+    server: r.headers.get('server') || '',
+    cfRay: r.headers.get('cf-ray') || '',
+  });
+  // Status, WooCommerce error code and identified blocker only — no body, URL or credentials.
+  console.error(`[woocommerce] ${what} failed: HTTP ${r.status}${info.wcCode ? ` (${info.wcCode})` : ''}${info.blockedBy ? ` [${info.blockedBy}]` : ''}`);
   return res.status(502).json({
     success: false,
     error: info.error,
     hint: info.hint,
     upstreamStatus: r.status,
     wcCode: info.wcCode,
+    blockedBy: info.blockedBy,
   });
 }
 

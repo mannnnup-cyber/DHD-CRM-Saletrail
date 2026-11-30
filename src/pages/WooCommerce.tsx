@@ -279,7 +279,7 @@ export default function WooCommerce() {
     try {
       const d = await fetch('/api/woocommerce?action=test').then(r => r.json());
       if (d.success) { setConnStatus('connected'); setConnInfo(d.store); }
-      else { setConnStatus('failed'); setError(d.error || 'Connection failed'); }
+      else { setConnStatus('failed'); setError([d.error || 'Connection failed', d.hint].filter(Boolean).join(' — ')); }
     } catch (e: any) { setConnStatus('failed'); setError(e.message); }
   };
 
