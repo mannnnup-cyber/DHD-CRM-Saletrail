@@ -18,7 +18,7 @@ const Documentation: React.FC = () => {
     <div className="p-6 space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-white">📚 Documentation</h1>
-        <p className="text-gray-400 text-sm mt-1">DHD SalesTrail — Implementation Guide & Reference</p>
+        <p className="text-gray-400 text-sm mt-1">FollOps — Implementation Guide & Reference</p>
       </div>
 
       {/* Tabs */}
@@ -70,7 +70,7 @@ const Documentation: React.FC = () => {
               <p className="ml-4">↓ MacroDroid triggers on call end</p>
               <p>📊 Google Sheets (Free database)</p>
               <p className="ml-4">↓ Google Apps Script web hook</p>
-              <p>🖥️ DHD SalesTrail (This app)</p>
+              <p>🖥️ FollOps (This app)</p>
               <p className="ml-4">↓ WooCommerce REST API</p>
               <p>🛒 dirtyhanddesigns.com</p>
             </div>
@@ -124,7 +124,7 @@ const Documentation: React.FC = () => {
               {[
                 'Go to dirtyhanddesigns.com/wp-admin',
                 'WooCommerce → Settings → Advanced → REST API',
-                'Click "Add Key" → Description: DHD SalesTrail',
+                'Click "Add Key" → Description: FollOps',
                 'Permissions: Read/Write → Generate API Key',
                 'Copy Consumer Key (ck_xxx) and Consumer Secret (cs_xxx)',
                 'Paste into CRM Settings → WooCommerce Connection',
