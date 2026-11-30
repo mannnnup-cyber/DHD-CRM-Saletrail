@@ -2,6 +2,18 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-11-30 — WooCommerce connector repair (branch `fix/woocommerce-connector`, local — not pushed or deployed)
+
+- **Diagnosis instead of a bare 403:** failed REST calls now return what happened and what to do — WooCommerce JSON 401/403 (key/permission) vs HTML 403 (firewall/WAF block) vs 404 (URL/permalinks). Credentials and response bodies are never logged or returned.
+- **Request hardening:** `WC_STORE_URL` normalised (trailing slash / pasted `/wp-json`), non-default `User-Agent`, 20 s timeout, and a one-time query-string credential retry on 401 for hosts that strip the Authorization header. Test Connection probes `orders`, the permission Sync needs.
+- **Sync no longer loses data silently:** upsert errors are checked and reported (`synced`/`failed`/`degradedStatus`/`errors`). Orders with `on-hold` or custom statuses, rejected by the `woo_orders.status` CHECK, are saved with the nearest allowed status instead of vanishing. `subtotal` is computed from line items (REST orders have no top-level subtotal), order `created_at`/`updated_at` come from WooCommerce, `payment_method` is truncated to its VARCHAR(50), re-sync no longer unlinks contacts, contact stats refresh once per contact, and the sync stops cleanly at a 45 s budget (`maxDuration` 60 in `vercel.json`).
+- **Webhook:** wrote to a non-existent `woocommerce_orders` table — now `woo_orders` via the shared persist layer. HMAC is verified over the raw request bytes (body parser disabled; WooCommerce signs PHP-encoded JSON that re-serialisation never reproduces). Save-time `webhook_id` ping is acknowledged; 1 MB body cap. Signature algorithm and fail-closed behaviour unchanged — security review required.
+- **UI:** Sync Now (and the empty-state Sync Orders button) now also saves orders to the CRM and shows the result; the 15-minute auto-refresh stays display-only. Order-number search no longer throws on numeric order numbers; API failures show their hint.
+- **Tests:** 31 + 11 new unit tests (`src/lib/woocommerce/*.test.ts`); handlers additionally exercised against a mocked store/DB (25 checks). `vitest`, `npm run type-check` and `npm run build` could not be run in the authoring environment (no dependencies installed, installs disabled) — run them before merge.
+- **Not changed:** `/api/woocommerce` is still unauthenticated with CORS `*` (Stage 2 API auth); no credentials rotated; no DB constraint/RLS changes; the realtime new-order toast still targets the non-existent `woocommerce_orders` table and is effectively inert in browser builds.
+
+---
+
 ## BrightBean social Inbox release
 
 - PR #10 (4595f07) adds owner/manager social history, account filter, pagination,

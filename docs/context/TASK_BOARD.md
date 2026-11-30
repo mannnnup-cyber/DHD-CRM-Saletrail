@@ -166,7 +166,7 @@ Use `Planned`, `In Progress`, `Blocked`, `Review`, or `Done`.
 
 | Task | Owner | Status | Notes |
 | --- | --- | --- | --- |
-| Fix pre-existing: WooCommerce REST 403 | Team | Pending | Store rejects stored consumer key |
+| Fix pre-existing: WooCommerce REST 403 | AI + Owner | Review | Branch `fix/woocommerce-connector` (local, not pushed/deployed): actionable 401/403 diagnosis, UA + query-credential fallback, URL normalisation, sync no longer silently drops orders, webhook table/raw-body fixes. Live verification pending; owner may still need a new Read key or a store firewall allow-rule |
 | Fix pre-existing: Resend outbound (domain verification?) | Owner | Pending | |
 | Disable evolution_user DB role | Owner | Pending | Role exists with publicly-known password (was in docker-compose.yml) |
 | BrightBean `/accounts/` HTTP 500 | Owner+AI | Done | Read-only check now returns 200; YouTube connection remains separate |
@@ -209,7 +209,8 @@ WhatsApp/social/replies remain outside this release.
 
 | Task | Owner | Status | Notes |
 | --- | --- | --- | --- |
-| WooCommerce REST 403 fix | Team | Pending | Store rejects stored consumer key |
+| WooCommerce REST 403 fix | AI + Owner | Review | See Bugs / Repairs. Next: owner-authorised deploy, then Test Connection + Sync Now on production |
+| Relax `woo_orders.status` CHECK (allow `on-hold` + DHD custom statuses) | Owner | Planned | Code falls back to the nearest allowed status meanwhile; do not apply without owner authorisation |
 | Resend outbound email fix | Owner | Pending | Domain verification? |
 | BrightBean `/accounts/` HTTP 500 | Owner+AI | Done | Endpoint verified 200; social message history accessible |
 | BrightBean YouTube OAuth reconnect | Owner | Pending | Token expired |

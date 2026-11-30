@@ -77,6 +77,7 @@ export default function WooCommerce() {
   const [loadingMore, setLoadingMore]   = useState(false);
   const [syncing, setSyncing]           = useState(false);
   const [lastSync, setLastSync]         = useState('');
+  const [syncNote, setSyncNote]         = useState<{ text: string; warn: boolean } | null>(null);
   const [searchOrder, setSearchOrder]   = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [productFilter, setProductFilter] = useState('');
@@ -169,10 +170,30 @@ export default function WooCommerce() {
         const t = new Date().toLocaleString(); setLastSync(t);
         localStorage.setItem('wc_orders', JSON.stringify(d.orders));
         localStorage.setItem('wc_last_sync', t);
-      } else setError(d.error || 'Failed to sync');
+      } else setError([d.error || 'Failed to sync', d.hint].filter(Boolean).join(' — '));
     } catch (e: any) { setError(e.message); }
     setSyncing(false);
   }, []);
+
+  // Save recent orders to the CRM database and link/create contacts. Only runs
+  // from the manual "Sync Now" buttons — the 15-minute auto-refresh above just
+  // refreshes this page and must not create contacts on its own.
+  const persistOrders = async () => {
+    try {
+      const d = await fetch('/api/woocommerce?action=syncOrders&per_page=50').then(r => r.json());
+      if (d.success) {
+        const parts = [`Saved ${d.synced} order${d.synced === 1 ? '' : 's'} to the CRM`];
+        if (d.contactsLinked) parts.push(`${d.contactsLinked} linked to contacts`);
+        if (d.failed) parts.push(`${d.failed} failed`);
+        if (d.partial) parts.push('stopped early — press Sync Now again to continue');
+        setSyncNote({ text: parts.join(' · '), warn: !!(d.failed || d.partial) });
+      } else {
+        setSyncNote({ text: `CRM save failed: ${[d.error, d.hint].filter(Boolean).join(' — ') || 'unknown error'}`, warn: true });
+      }
+    } catch (e: any) { setSyncNote({ text: `CRM save failed: ${e.message}`, warn: true }); }
+  };
+
+  const syncNow = async () => { setSyncNote(null); await syncOrders(); await persistOrders(); };
 
   const applyDateFilter = async () => {
     if (!dateFrom && !dateTo) return syncOrders();
@@ -323,7 +344,7 @@ export default function WooCommerce() {
     const q = searchOrder.toLowerCase();
     const pq = productFilter.toLowerCase();
     let list = orders.filter(o => {
-      const matchSearch = !q || o.customerName.toLowerCase().includes(q) || o.orderNumber.includes(q) || o.customerEmail.toLowerCase().includes(q);
+      const matchSearch = !q || o.customerName.toLowerCase().includes(q) || String(o.orderNumber).includes(q) || o.customerEmail.toLowerCase().includes(q);
       const matchStatus = filterStatus === 'all' || o.status === filterStatus;
       const matchProduct = !pq || o.lineItems.some(i => i.name.toLowerCase().includes(pq));
       const d = o.dateCreated ? new Date(o.dateCreated) : null;
@@ -508,10 +529,11 @@ export default function WooCommerce() {
           <p className="text-gray-400 text-sm mt-1">
             {storeUrl || 'dirtyhanddesigns.com'} orders &amp; customers
             {lastSync && <span className="ml-2 text-gray-600">· Last sync {lastSync}</span>}
+            {syncNote && <span className={`ml-2 ${syncNote.warn ? 'text-amber-400' : 'text-green-400'}`}>· {syncNote.text}</span>}
           </p>
         </div>
         {configured === true && (
-          <button onClick={syncOrders} disabled={syncing} className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
+          <button onClick={syncNow} disabled={syncing} className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
             <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
             {syncing ? 'Syncing...' : 'Sync Now'}
           </button>
@@ -630,7 +652,7 @@ export default function WooCommerce() {
               <ShoppingCart className="w-16 h-16 text-gray-600 mx-auto mb-4" />
               <p className="text-gray-400 font-medium">No orders synced yet</p>
               <p className="text-gray-500 text-sm mt-1 mb-4">{configured === true ? 'Click Sync Now to load orders' : 'Configure credentials in Setup Guide first'}</p>
-              {configured === true && <button onClick={syncOrders} disabled={syncing} className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium disabled:opacity-50">{syncing ? 'Syncing...' : 'Sync Orders'}</button>}
+              {configured === true && <button onClick={syncNow} disabled={syncing} className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium disabled:opacity-50">{syncing ? 'Syncing...' : 'Sync Orders'}</button>}
             </div>
           ) : (
             <>

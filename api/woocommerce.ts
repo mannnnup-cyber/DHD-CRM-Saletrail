@@ -1,51 +1,71 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-
-function normalizePhone(raw: string): string {
-  const digits = (raw || '').replace(/[^\d]/g, '');
-  return digits.length > 10 ? digits.slice(-10) : digits;
-}
-
-async function resolveContact(sb: any, opts: { name: string; email?: string; phone?: string; company?: string; source: string }): Promise<string | null> {
-  const emailLower = (opts.email || '').toLowerCase().trim();
-  const phoneNorm  = normalizePhone(opts.phone || '');
-  const filters: string[] = [];
-  if (emailLower) filters.push(`email.ilike.${emailLower}`);
-  if (phoneNorm)  filters.push(`phone_normalized.eq.${phoneNorm}`);
-  if (filters.length > 0) {
-    const { data: existing } = await sb.from('contacts').select('id, email, phone, phone_normalized, company, sources').or(filters.join(',')).limit(1).maybeSingle();
-    if (existing) {
-      const updates: Record<string, any> = {};
-      if (emailLower && !existing.email)            updates.email = emailLower;
-      if (phoneNorm  && !existing.phone_normalized) { updates.phone_normalized = phoneNorm; if (opts.phone) updates.phone = opts.phone; }
-      if (opts.company && !existing.company)        updates.company = opts.company;
-      const existingSources: string[] = existing.sources || [];
-      if (opts.source && !existingSources.includes(opts.source)) updates.sources = [...existingSources, opts.source];
-      if (Object.keys(updates).length > 0) await sb.from('contacts').update(updates).eq('id', existing.id);
-      return existing.id;
-    }
-  }
-  const { data, error } = await sb.from('contacts').insert({ name: opts.name || 'Unknown', email: emailLower || null, phone: opts.phone || null, phone_normalized: phoneNorm || null, company: opts.company || null, source: opts.source, sources: [opts.source], status: 'NEW' }).select('id').single();
-  if (error) { console.error('[woocommerce] resolveContact error:', error.message); return null; }
-  return data.id;
-}
+import { classifyWooFailure, normalizeStoreUrl } from '../src/lib/woocommerce/orders.js';
+import { syncWooOrders } from '../src/lib/woocommerce/persist.js';
 
 const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
 const _key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
 const supabase = _url && _key ? createClient(_url, _key) : null;
 
 // Credentials come from env vars only — never from query params
-const WC_API_BASE = process.env.WC_STORE_URL || '';
-const WC_CONSUMER_KEY = process.env.WC_CONSUMER_KEY || '';
-const WC_CONSUMER_SECRET = process.env.WC_CONSUMER_SECRET || '';
+const WC_API_BASE = normalizeStoreUrl(process.env.WC_STORE_URL);
+const WC_CONSUMER_KEY = (process.env.WC_CONSUMER_KEY || '').trim();
+const WC_CONSUMER_SECRET = (process.env.WC_CONSUMER_SECRET || '').trim();
 
-function wcHeaders() {
-  const credentials = Buffer.from(`${WC_CONSUMER_KEY}:${WC_CONSUMER_SECRET}`).toString('base64');
-  return {
-    'Authorization': `Basic ${credentials}`,
-    'Content-Type': 'application/json'
-  };
+// Identify ourselves. Node's default "node" user agent is on many host WAF
+// block-lists (ModSecurity/Imunify360), which answers 403 before WooCommerce
+// ever sees the request. A browser-compatible token with our name passes the
+// naive rules and gives the store owner something to allowlist.
+const WC_USER_AGENT = 'Mozilla/5.0 (compatible; DHD-CRM/1.0)';
+
+// Keep a margin under the function's maxDuration (vercel.json) so a big sync
+// returns a partial result instead of being killed mid-write.
+const SYNC_BUDGET_MS = 45_000;
+
+/**
+ * GET {store}/wp-json/wc/v3/{path} with the configured credentials.
+ * HTTP Basic is tried first. Some hosts strip the Authorization header before
+ * PHP sees it, which WooCommerce reports as 401; for HTTPS stores WooCommerce
+ * documents consumer_key/consumer_secret query parameters as the fallback.
+ * The URL (and so the secret) is never logged.
+ */
+async function wcFetch(path: string): Promise<Response> {
+  const url = `${WC_API_BASE}/wp-json/wc/v3/${path}`;
+  const basic = Buffer.from(`${WC_CONSUMER_KEY}:${WC_CONSUMER_SECRET}`).toString('base64');
+  const base = { Accept: 'application/json', 'User-Agent': WC_USER_AGENT };
+
+  const first = await fetch(url, {
+    headers: { ...base, Authorization: `Basic ${basic}` },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (first.status !== 401 || !url.startsWith('https://')) return first;
+
+  const sep = url.includes('?') ? '&' : '?';
+  return fetch(
+    `${url}${sep}consumer_key=${encodeURIComponent(WC_CONSUMER_KEY)}&consumer_secret=${encodeURIComponent(WC_CONSUMER_SECRET)}`,
+    { headers: base, signal: AbortSignal.timeout(20_000) },
+  );
 }
+
+/** Respond with an actionable explanation of a failed WooCommerce call. */
+async function upstreamFailure(res: VercelResponse, r: Response, what: string) {
+  const body = await r.text().catch(() => '');
+  const info = classifyWooFailure({ status: r.status, contentType: r.headers.get('content-type') || '', body });
+  // Status and WooCommerce error code only — no body, URL or credentials.
+  console.error(`[woocommerce] ${what} failed: HTTP ${r.status}${info.wcCode ? ` (${info.wcCode})` : ''}`);
+  return res.status(502).json({
+    success: false,
+    error: info.error,
+    hint: info.hint,
+    upstreamStatus: r.status,
+    wcCode: info.wcCode,
+  });
+}
+
+const stageMap: Record<string, string> = {
+  pending: 'New Lead', processing: 'Quote Sent', 'on-hold': 'Consultation',
+  completed: 'Delivered', cancelled: 'Lost', refunded: 'Lost', failed: 'Lost'
+};
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -75,18 +95,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     switch (action) {
 
       case 'test': {
-        const r = await fetch(`${WC_API_BASE}/wp-json/wc/v3/system_status`, { headers: wcHeaders() });
-        if (!r.ok) {
-          return res.status(r.status).json({ success: false, error: `WooCommerce API error: ${r.status} ${r.statusText}` });
-        }
-        const data = await r.json();
+        // Test the same permission the sync needs (reading orders), so a green
+        // result means Sync will work. Store details are best-effort extras.
+        const probe = await wcFetch('orders?per_page=1');
+        if (!probe.ok) return upstreamFailure(res, probe, 'test');
+
+        let data: any = {};
+        try {
+          const sys = await wcFetch('system_status');
+          if (sys.ok) data = await sys.json();
+        } catch { /* system_status needs extra capability on some keys; not required */ }
+
+        const cur = data.settings?.currency;
         return res.json({
           success: true,
           store: {
             name: data.settings?.general?.blogname || 'Dirty Hand Designs',
             url: WC_API_BASE,
             version: data.environment?.version || 'Unknown',
-            currency: data.settings?.currency?.value || 'JMD'
+            currency: (typeof cur === 'string' ? cur : cur?.value) || 'JMD'
           }
         });
       }
@@ -97,25 +124,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const status = String(req.query.status || 'any');
         const after  = req.query.after  ? `&after=${encodeURIComponent(String(req.query.after))}`   : '';
         const before = req.query.before ? `&before=${encodeURIComponent(String(req.query.before))}` : '';
-        const r = await fetch(
-          `${WC_API_BASE}/wp-json/wc/v3/orders?page=${page}&per_page=${perPage}&status=${encodeURIComponent(status)}&orderby=date&order=desc${after}${before}`,
-          { headers: wcHeaders() }
+        const r = await wcFetch(
+          `orders?page=${page}&per_page=${perPage}&status=${encodeURIComponent(status)}&orderby=date&order=desc${after}${before}`
         );
-        if (!r.ok) return res.status(r.status).json({ success: false, error: `Failed to fetch orders: ${r.status}` });
+        if (!r.ok) return upstreamFailure(res, r, 'orders');
 
         const orders = await r.json();
         const totalOrders = parseInt(r.headers.get('X-WP-Total') || '0', 10);
         const totalPages = parseInt(r.headers.get('X-WP-TotalPages') || '1', 10);
 
-        const stageMap: Record<string, string> = {
-          pending: 'New Lead', processing: 'Quote Sent', 'on-hold': 'Consultation',
-          completed: 'Delivered', cancelled: 'Lost', refunded: 'Lost', failed: 'Lost'
-        };
-
         const mapped = orders.map((o: any) => ({
           id: `wc_${o.id}`,
           orderId: o.id,
-          orderNumber: o.number || o.id,
+          // Always a string: the UI calls string methods on it (search box)
+          orderNumber: String(o.number ?? o.id),
           status: o.status,
           pipelineStage: stageMap[o.status] || 'New Lead',
           customerName: `${o.billing?.first_name || ''} ${o.billing?.last_name || ''}`.trim(),
@@ -141,11 +163,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       case 'customers': {
         const page = Number(req.query.page) || 1;
         const perPage = Number(req.query.per_page) || 50;
-        const r = await fetch(
-          `${WC_API_BASE}/wp-json/wc/v3/customers?page=${page}&per_page=${perPage}&orderby=registered_date&order=desc`,
-          { headers: wcHeaders() }
-        );
-        if (!r.ok) return res.status(r.status).json({ success: false, error: `Failed to fetch customers: ${r.status}` });
+        const r = await wcFetch(`customers?page=${page}&per_page=${perPage}&orderby=registered_date&order=desc`);
+        if (!r.ok) return upstreamFailure(res, r, 'customers');
 
         const customers = await r.json();
         const totalCustomers = parseInt(r.headers.get('X-WP-Total') || '0', 10);
@@ -169,8 +188,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       case 'products': {
-        const r = await fetch(`${WC_API_BASE}/wp-json/wc/v3/products?per_page=50&status=publish`, { headers: wcHeaders() });
-        if (!r.ok) return res.status(r.status).json({ success: false, error: `Failed to fetch products: ${r.status}` });
+        const r = await wcFetch('products?per_page=50&status=publish');
+        if (!r.ok) return upstreamFailure(res, r, 'products');
         const products = await r.json();
         return res.json({
           success: true,
@@ -184,95 +203,80 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       case 'syncOrders': {
-        // Fetch up to 100 most-recent orders, resolve contacts, upsert to woo_orders
+        // Pull recent orders from WooCommerce, link/create CRM contacts, upsert to woo_orders.
+        // Params: per_page (default 50, max 100), page (start page, default 1),
+        //         max_pages (default 1, max 10) to backfill several pages in one call.
         if (!supabase) {
           return res.status(503).json({ success: false, error: 'Supabase not configured' });
         }
 
-        const perPage = Math.min(Number(req.query.per_page) || 100, 100);
-        const r = await fetch(
-          `${WC_API_BASE}/wp-json/wc/v3/orders?page=1&per_page=${perPage}&orderby=date&order=desc`,
-          { headers: wcHeaders() }
-        );
-        if (!r.ok) {
-          return res.status(r.status).json({ success: false, error: `WooCommerce API error: ${r.status}` });
-        }
+        const perPage = Math.min(Math.max(Number(req.query.per_page) || 50, 1), 100);
+        const startPage = Math.max(Number(req.query.page) || 1, 1);
+        const maxPages = Math.min(Math.max(Number(req.query.max_pages) || 1, 1), 10);
+        const deadline = Date.now() + SYNC_BUDGET_MS;
 
-        const rawOrders = await r.json();
-        if (!Array.isArray(rawOrders)) {
-          return res.status(502).json({ success: false, error: 'WooCommerce returned unexpected response', raw: rawOrders });
-        }
-
-        const orders = rawOrders;
-        let synced = 0;
+        const totals = { synced: 0, failed: 0, degradedStatus: 0, contactsLinked: 0, fetched: 0 };
         const errors: string[] = [];
+        let partial = false;
+        let nextPage: number | null = null;
+        let totalPages = startPage;
 
-        for (const o of orders) {
-          try {
-            const customerName = `${o.billing?.first_name || ''} ${o.billing?.last_name || ''}`.trim();
-            const customerEmail = (o.billing?.email || '').toLowerCase().trim();
-            const customerPhone = o.billing?.phone || '';
-
-            const contactId = (customerEmail || customerPhone)
-              ? await resolveContact(supabase, { name: customerName || 'WooCommerce Customer', email: customerEmail || undefined, phone: customerPhone || undefined, company: o.billing?.company || undefined, source: 'WOOCOMMERCE' })
-              : null;
-
-            const orderRow = {
-              woo_order_id: String(o.id),
-              contact_id: contactId ?? null,
-              customer_name: customerName,
-              customer_email: customerEmail,
-              customer_phone: customerPhone,
-              billing_address: [o.billing?.address_1, o.billing?.city, o.billing?.state].filter(Boolean).join(', '),
-              subtotal: parseFloat(o.subtotal || '0'),
-              tax_amount: parseFloat(o.total_tax || '0'),
-              shipping_amount: parseFloat(o.shipping_total || '0'),
-              total_amount: parseFloat(o.total || '0'),
-              currency: o.currency || 'JMD',
-              status: o.status,
-              payment_method: o.payment_method_title || '',
-              order_notes: o.customer_note || '',
-              line_items: o.line_items || [],
-              synced_at: new Date().toISOString(),
-            };
-
-            await supabase
-              .from('woo_orders')
-              .upsert(orderRow, { onConflict: 'woo_order_id', ignoreDuplicates: false });
-
-            if (contactId) {
-              const { data: stats } = await supabase
-                .from('woo_orders')
-                .select('total_amount')
-                .eq('contact_id', contactId)
-                .eq('status', 'completed');
-
-              if (stats) {
-                const totalOrders = stats.length;
-                const totalRevenue = stats.reduce((s: number, row: any) => s + (row.total_amount || 0), 0);
-                await supabase.from('contacts').update({
-                  total_orders: totalOrders,
-                  total_revenue: totalRevenue,
-                  average_order_value: totalOrders > 0 ? totalRevenue / totalOrders : 0,
-                  updated_at: new Date().toISOString(),
-                }).eq('id', contactId);
-              }
-            }
-
-            synced++;
-          } catch (err: any) {
-            errors.push(`Order ${o.id}: ${err.message}`);
+        for (let page = startPage; page < startPage + maxPages && page <= totalPages; page++) {
+          const r = await wcFetch(
+            `orders?page=${page}&per_page=${perPage}&status=any&orderby=date&order=desc`
+          );
+          if (!r.ok) {
+            // Report what we already saved rather than hiding it behind the failure
+            if (totals.synced > 0) { errors.push(`WooCommerce stopped responding at page ${page} (HTTP ${r.status})`); partial = true; nextPage = page; break; }
+            return upstreamFailure(res, r, 'syncOrders');
           }
-        }
 
-        return res.json({ success: true, synced, total: orders.length, errors });
+          const rawOrders = await r.json();
+          if (!Array.isArray(rawOrders)) {
+            return res.status(502).json({ success: false, error: 'WooCommerce returned an unexpected response (expected a list of orders)' });
+          }
+          totalPages = parseInt(r.headers.get('X-WP-TotalPages') || '1', 10) || 1;
+
+          const out = await syncWooOrders(supabase, rawOrders, { deadline });
+          totals.synced += out.synced;
+          totals.failed += out.failed;
+          totals.degradedStatus += out.degradedStatus;
+          totals.contactsLinked += out.contactsLinked;
+          totals.fetched += rawOrders.length;
+          errors.push(...out.errors);
+
+          if (out.partial) { partial = true; nextPage = page; break; }
+          if (Date.now() > deadline) { partial = page < totalPages; nextPage = partial ? page + 1 : null; break; }
+        }
+        if (!partial && startPage + maxPages <= totalPages) nextPage = startPage + maxPages;
+
+        // Success unless nothing at all could be saved
+        const ok = totals.failed === 0 || totals.synced > 0;
+        return res.status(ok ? 200 : 500).json({
+          success: ok,
+          ...(ok ? {} : { error: 'No orders could be saved to the CRM database', hint: errors[0] }),
+          synced: totals.synced,
+          failed: totals.failed,
+          degradedStatus: totals.degradedStatus,
+          contactsLinked: totals.contactsLinked,
+          total: totals.fetched,
+          partial,
+          nextPage,
+          errors: errors.slice(0, 20),
+        });
       }
 
       default:
         return res.status(400).json({ success: false, error: `Unknown action: ${action}` });
     }
   } catch (err: any) {
-    console.error('WooCommerce API error:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Internal server error' });
+    // fetch() throws (not returns) on DNS failure, TLS errors and timeouts
+    const timedOut = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+    console.error('WooCommerce API error:', timedOut ? 'request timed out' : err?.code || err?.name || 'error');
+    return res.status(timedOut ? 504 : 500).json({
+      success: false,
+      error: timedOut ? 'The store did not respond in time' : (err?.message || 'Internal server error'),
+      hint: timedOut ? 'The store may be slow or unreachable from Vercel. Try again shortly.' : undefined,
+    });
   }
 }

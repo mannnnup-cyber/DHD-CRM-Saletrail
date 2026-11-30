@@ -40,9 +40,11 @@
 | Aspect | Detail |
 |--------|--------|
 | Purpose | Order/customer sync |
-| Status | **Broken — REST 403** (store rejects stored consumer key) |
-| Credentials | `WC_STORE_URL`, `WC_CONSUMER_KEY`, `WC_CONSUMER_SECRET` |
-| Notes | Webhook receiver (`api/woocommerce-webhook.ts`) exists but no active webhook; `WC_WEBHOOK_SECRET` pending |
+| Status | **Code hardened (branch `fix/woocommerce-connector`) — live REST access UNVERIFIED.** Prior live symptom: REST 403 (store rejects stored consumer key). The connector now reports *why* it fails: a 403 with a WooCommerce JSON body = key/permission problem (regenerate a Read key); a 403 with an HTML body = firewall/WAF block (key regeneration will not help). Test Connection now probes `orders` (the permission Sync needs). |
+| Credentials | `WC_STORE_URL`, `WC_CONSUMER_KEY`, `WC_CONSUMER_SECRET` (owner action if the store still rejects the key: WooCommerce → Settings → Advanced → REST API → new **Read** key, update Vercel, redeploy) |
+| Shared code | `src/lib/woocommerce/orders.ts` (pure mapping/diagnosis), `src/lib/woocommerce/persist.ts` (contact linking + order upsert). Used by both the REST sync and the webhook. |
+| Notes | Webhook receiver (`api/woocommerce-webhook.ts`) now writes to `woo_orders` (it previously targeted a non-existent `woocommerce_orders` table) and reads the raw body so WooCommerce's HMAC verifies; no active webhook yet; `WC_WEBHOOK_SECRET` pending. Signature algorithm and fail-closed behaviour unchanged. |
+| Known limits | `woo_orders.status` CHECK allows only pending/processing/completed/cancelled/refunded/failed. `on-hold` and custom DHD statuses are saved as the nearest allowed status (reported as `degradedStatus` by `syncOrders`) until the owner relaxes the constraint. `/api/woocommerce` is still unauthenticated (see SECURITY / Stage 2 API auth). |
 
 ## BrightBean Studio
 
@@ -108,7 +110,7 @@
 
 | Issue | Status | Classification |
 |-------|--------|----------------|
-| WooCommerce REST 403 | Pending | Broken — store rejects stored consumer key |
+| WooCommerce REST 403 | Code fix in review | Diagnostics + auth/UA hardening on `fix/woocommerce-connector`; needs live verification, and possibly a new Read key (owner) or a firewall allow-rule on the store |
 | Resend outbound failing | Pending | Broken — suspected domain verification |
 | Automation cron not running | Pending | Broken — CRON_SECRET unset + header mismatch |
 | BrightBean `/accounts/` HTTP 500 | Pending | External upstream regression (unconfirmed) |
