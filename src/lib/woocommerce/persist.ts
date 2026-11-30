@@ -13,6 +13,45 @@ export function normalizePhone(raw: string): string {
   return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
+const CONTACT_COLUMNS = 'id, email, phone, phone_normalized, company, sources';
+
+/** Escape LIKE metacharacters so an email is matched literally by ilike. */
+const escapeLike = (s: string): string => s.replace(/[\\%_]/g, c => `\\${c}`);
+
+/**
+ * Find the existing contact for an email and/or phone.
+ *
+ * SECURITY: the previous version interpolated the (checkout-controlled) email
+ * into a PostgREST `.or('email.ilike.<email>,...')` string. Commas/parentheses
+ * could change the filter's meaning, and `%`, `_` and `*` are ilike wildcards
+ * (`john_smith@x.com` matched `johnXsmith@x.com`), so an order could be linked
+ * to — and overwrite the stats of — an unrelated customer. Now: values go
+ * through the query builder (encoded, never parsed as filter grammar), and every
+ * candidate is verified for an EXACT match in code, which also covers `*`
+ * (PostgREST turns it into `%` and it cannot be escaped).
+ */
+async function findExistingContact(sb: any, emailLower: string, phoneNorm: string): Promise<any | null> {
+  if (emailLower) {
+    const { data } = await sb
+      .from('contacts')
+      .select(CONTACT_COLUMNS)
+      .ilike('email', escapeLike(emailLower))
+      .limit(5);
+    const hit = (data || []).find((c: any) => String(c?.email || '').toLowerCase().trim() === emailLower);
+    if (hit) return hit;
+  }
+  if (phoneNorm) {
+    const { data } = await sb
+      .from('contacts')
+      .select(CONTACT_COLUMNS)
+      .eq('phone_normalized', phoneNorm)
+      .limit(5);
+    const hit = (data || []).find((c: any) => c?.phone_normalized === phoneNorm);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 /** Find a contact by email/phone (filling gaps on the match) or create one. */
 export async function resolveContact(
   sb: any,
@@ -20,16 +59,8 @@ export async function resolveContact(
 ): Promise<string | null> {
   const emailLower = (opts.email || '').toLowerCase().trim();
   const phoneNorm = normalizePhone(opts.phone || '');
-  const filters: string[] = [];
-  if (emailLower) filters.push(`email.ilike.${emailLower}`);
-  if (phoneNorm) filters.push(`phone_normalized.eq.${phoneNorm}`);
-  if (filters.length > 0) {
-    const { data: existing } = await sb
-      .from('contacts')
-      .select('id, email, phone, phone_normalized, company, sources')
-      .or(filters.join(','))
-      .limit(1)
-      .maybeSingle();
+  if (emailLower || phoneNorm) {
+    const existing = await findExistingContact(sb, emailLower, phoneNorm);
     if (existing) {
       const updates: Record<string, any> = {};
       if (emailLower && !existing.email) updates.email = emailLower;

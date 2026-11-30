@@ -44,7 +44,7 @@
 | Credentials | `WC_STORE_URL`, `WC_CONSUMER_KEY`, `WC_CONSUMER_SECRET` (owner action if the store still rejects the key: WooCommerce → Settings → Advanced → REST API → new **Read** key, update Vercel, redeploy) |
 | Shared code | `src/lib/woocommerce/orders.ts` (pure mapping/diagnosis), `src/lib/woocommerce/persist.ts` (contact linking + order upsert). Used by both the REST sync and the webhook. |
 | Notes | Webhook receiver (`api/woocommerce-webhook.ts`) now writes to `woo_orders` (it previously targeted a non-existent `woocommerce_orders` table) and reads the raw body so WooCommerce's HMAC verifies; no active webhook yet; `WC_WEBHOOK_SECRET` pending. Signature algorithm and fail-closed behaviour unchanged. |
-| Known limits | `woo_orders.status` CHECK allows only pending/processing/completed/cancelled/refunded/failed. `on-hold` and custom DHD statuses are saved as the nearest allowed status (reported as `degradedStatus` by `syncOrders`) until the owner relaxes the constraint. `/api/woocommerce` is still unauthenticated (see SECURITY / Stage 2 API auth). |
+| Known limits | `woo_orders.status` CHECK allows only pending/processing/completed/cancelled/refunded/failed. `on-hold` and custom DHD statuses are saved as the nearest allowed status (reported as `degradedStatus` by `syncOrders`) until the owner relaxes the constraint. `/api/woocommerce` is still unauthenticated (see SECURITY / Stage 2 API auth), and `syncOrders` is a write path on it. First production sync backfills real order dates, which can trigger a burst of stale-order automation tasks (see CHANGELOG 2026-11-30 deploy warning). `WC_STORE_URL` is always treated as https and redirects are never followed. |
 
 ## BrightBean Studio
 

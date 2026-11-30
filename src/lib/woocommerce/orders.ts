@@ -58,7 +58,9 @@ const str = (v: unknown): string => (v === null || v === undefined ? '' : String
 export function normalizeStoreUrl(raw: unknown): string {
   let s = str(raw);
   if (!s) return '';
-  if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
+  // Always https (lower-cased scheme): consumer key/secret must never be sent
+  // in cleartext, and every real store redirects http → https anyway.
+  s = /^https?:\/\//i.test(s) ? s.replace(/^https?:\/\//i, 'https://') : `https://${s}`;
   return s.replace(/\/wp-json.*$/i, '').replace(/\/+$/, '');
 }
 
@@ -205,6 +207,13 @@ export function classifyWooFailure(input: {
     return {
       error: 'The request was blocked before it reached WooCommerce (403)',
       hint: 'A firewall or security layer (Cloudflare, ModSecurity/Imunify360, Wordfence, host WAF) is refusing server-to-server calls to /wp-json/wc/. Allow that path (or Vercel traffic) in the store’s security settings; regenerating the key will not fix this.',
+    };
+  }
+
+  if (status >= 300 && status < 400) {
+    return {
+      error: `The store redirected the API request (${status})`,
+      hint: 'Redirects are not followed, so credentials are never sent to another address. Set WC_STORE_URL to the exact final address of the site (check www vs non-www and https), then redeploy.',
     };
   }
 

@@ -160,8 +160,10 @@ export default function WooCommerce() {
     return u;
   };
 
-  const syncOrders = useCallback(async () => {
+  // Returns true when the page was refreshed, so callers can stop on failure.
+  const syncOrders = useCallback(async (): Promise<boolean> => {
     setSyncing(true); setError('');
+    let ok = false;
     try {
       const d = await fetch(buildUrl(1)).then(r => r.json());
       if (d.success) {
@@ -170,30 +172,51 @@ export default function WooCommerce() {
         const t = new Date().toLocaleString(); setLastSync(t);
         localStorage.setItem('wc_orders', JSON.stringify(d.orders));
         localStorage.setItem('wc_last_sync', t);
+        ok = true;
       } else setError([d.error || 'Failed to sync', d.hint].filter(Boolean).join(' — '));
     } catch (e: any) { setError(e.message); }
     setSyncing(false);
+    return ok;
   }, []);
 
   // Save recent orders to the CRM database and link/create contacts. Only runs
   // from the manual "Sync Now" buttons — the 15-minute auto-refresh above just
   // refreshes this page and must not create contacts on its own.
+  // If the server stops early (time budget) it reports `partial` + `nextPage`;
+  // follow that (bounded) so "continue" really continues from where it stopped.
   const persistOrders = async () => {
+    const total = { synced: 0, failed: 0, contactsLinked: 0, partial: false };
     try {
-      const d = await fetch('/api/woocommerce?action=syncOrders&per_page=50').then(r => r.json());
-      if (d.success) {
-        const parts = [`Saved ${d.synced} order${d.synced === 1 ? '' : 's'} to the CRM`];
-        if (d.contactsLinked) parts.push(`${d.contactsLinked} linked to contacts`);
-        if (d.failed) parts.push(`${d.failed} failed`);
-        if (d.partial) parts.push('stopped early — press Sync Now again to continue');
-        setSyncNote({ text: parts.join(' · '), warn: !!(d.failed || d.partial) });
-      } else {
-        setSyncNote({ text: `CRM save failed: ${[d.error, d.hint].filter(Boolean).join(' — ') || 'unknown error'}`, warn: true });
+      let page = 1;
+      for (let call = 0; call < 5; call++) {
+        const d = await fetch(`/api/woocommerce?action=syncOrders&per_page=50&page=${page}`).then(r => r.json());
+        if (!d.success) {
+          const why = [d.error, d.hint].filter(Boolean).join(' — ') || 'unknown error';
+          setSyncNote({ text: `CRM save failed${total.synced ? ` after ${total.synced} orders` : ''}: ${why}`, warn: true });
+          return;
+        }
+        total.synced += d.synced || 0; total.failed += d.failed || 0; total.contactsLinked += d.contactsLinked || 0;
+        total.partial = !!d.partial;
+        if (!d.partial || !d.nextPage) break;
+        page = d.nextPage;
       }
+      const parts = [`Saved ${total.synced} order${total.synced === 1 ? '' : 's'} to the CRM`];
+      if (total.contactsLinked) parts.push(`${total.contactsLinked} linked to contacts`);
+      if (total.failed) parts.push(`${total.failed} failed`);
+      if (total.partial) parts.push('stopped early — press Sync Now again to continue');
+      setSyncNote({ text: parts.join(' · '), warn: !!(total.failed || total.partial) });
     } catch (e: any) { setSyncNote({ text: `CRM save failed: ${e.message}`, warn: true }); }
   };
 
-  const syncNow = async () => { setSyncNote(null); await syncOrders(); await persistOrders(); };
+  // `syncing` stays true through the CRM save so a second click can't start an
+  // overlapping sync (duplicate-contact race); a failed page refresh skips the save.
+  const syncNow = async () => {
+    setSyncNote(null);
+    const ok = await syncOrders();
+    if (!ok) return;
+    setSyncing(true);
+    try { await persistOrders(); } finally { setSyncing(false); }
+  };
 
   const applyDateFilter = async () => {
     if (!dateFrom && !dateTo) return syncOrders();

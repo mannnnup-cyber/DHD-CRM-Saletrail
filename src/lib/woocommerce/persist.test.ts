@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { syncWooOrders, upsertWooOrder, normalizePhone } from './persist';
+import { syncWooOrders, upsertWooOrder, normalizePhone, resolveContact } from './persist';
 
 /**
  * Minimal in-memory stand-in for the Supabase client: just the chained calls
@@ -39,7 +39,28 @@ function fakeSupabase(opts: { statusAllowed?: string[]; failOrderIds?: string[] 
       if (table === 'contacts') {
         return {
           select() {
-            const q: any = { or() { return q; }, limit() { return q; }, maybeSingle: () => Promise.resolve({ data: null }) };
+            // Real filtering, like PostgREST: ilike honours % and _ (and \ escapes),
+            // eq is exact. No .or(): the code under test must not build filter strings.
+            const preds: ((c: any) => boolean)[] = [];
+            let max = Infinity;
+            const q: any = {
+              ilike(col: string, pattern: string) {
+                let re = '';
+                for (let i = 0; i < pattern.length; i++) {
+                  const ch = pattern[i];
+                  if (ch === '\\' && i + 1 < pattern.length) re += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                  else if (ch === '%' || ch === '*') re += '.*'; // PostgREST maps * to % and it cannot be escaped
+                  else if (ch === '_') re += '.';
+                  else re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                }
+                const rx = new RegExp(`^${re}$`, 'i');
+                preds.push(c => rx.test(String(c[col] ?? '')));
+                return q;
+              },
+              eq(col: string, v: any) { preds.push(c => c[col] === v); return q; },
+              limit(n: number) { max = n; return q; },
+              then(resolve: any) { resolve({ data: contacts.filter(c => preds.every(p => p(c))).slice(0, max), error: null }); },
+            };
             return q;
           },
           insert(row: any) {
@@ -48,7 +69,7 @@ function fakeSupabase(opts: { statusAllowed?: string[]; failOrderIds?: string[] 
             return { select: () => ({ single: () => Promise.resolve({ data: { id: created.id }, error: null }) }) };
           },
           update(patch: any) {
-            return { eq: (_k: string, id: string) => { log.contactUpdates.push({ id, patch }); return Promise.resolve({ error: null }); } };
+            return { eq: (_k: string, id: string) => { log.contactUpdates.push({ id, patch }); const c = contacts.find(x => x.id === id); if (c) Object.assign(c, patch); return Promise.resolve({ error: null }); } };
           },
         };
       }
@@ -64,7 +85,7 @@ const order = (id: number, status = 'completed', extra: any = {}) => ({
   total: '1000.00',
   currency: 'JMD',
   date_created_gmt: '2026-11-01T10:00:00',
-  billing: { first_name: 'Ada', last_name: 'L', email: `ada${id}@example.com`, phone: '8765550100' },
+  billing: { first_name: 'Ada', last_name: 'L', email: `ada${id}@example.com`, phone: `87655501${String(id).padStart(2, '0')}` },
   line_items: [],
   ...extra,
 });
@@ -144,6 +165,59 @@ describe('syncWooOrders', () => {
     const out = await syncWooOrders(client, [{ status: 'completed' }, order(5)]);
     expect(out.synced).toBe(1);
     expect(out.failed).toBe(1);
+  });
+});
+
+describe('resolveContact (security: no filter injection, exact matching)', () => {
+  const seed = (contacts: any[], rows: any[]) => rows.forEach(r => contacts.push(r));
+  const src = { source: 'WOOCOMMERCE' };
+
+  it('reuses the contact with the same email, ignoring case, and fills gaps', async () => {
+    const { client, contacts, log } = fakeSupabase();
+    seed(contacts, [{ id: 'k1', email: 'Ada@Example.com', phone: null, phone_normalized: null, company: null, sources: ['WHATSAPP'] }]);
+    const id = await resolveContact(client, { name: 'Ada', email: 'ada@example.com', phone: '8765550100', ...src });
+    expect(id).toBe('k1');
+    expect(contacts.length).toBe(1);
+    expect(log.contactUpdates[0].patch.sources).toEqual(['WHATSAPP', 'WOOCOMMERCE']);
+    expect(log.contactUpdates[0].patch.phone_normalized).toBe('8765550100');
+  });
+
+  it('falls back to the phone number when the email is unknown', async () => {
+    const { client, contacts } = fakeSupabase();
+    seed(contacts, [{ id: 'k1', email: 'other@x.com', phone_normalized: '8765550100', sources: ['WOOCOMMERCE'] }]);
+    expect(await resolveContact(client, { name: 'A', email: 'new@x.com', phone: '876-555-0100', ...src })).toBe('k1');
+  });
+
+  it('REGRESSION: a crafted email cannot widen the filter and capture an unrelated contact', async () => {
+    const { client, contacts } = fakeSupabase();
+    seed(contacts, [{ id: 'victim', email: 'victim@corp.com', phone_normalized: '8760000000', sources: ['CRM'] }]);
+    const id = await resolveContact(client, { name: 'Mallory', email: 'a@b.com,id.not.is.null', ...src });
+    expect(id === 'victim').toBe(false);
+    expect(contacts.length).toBe(2); // a new contact was created instead
+  });
+
+  it('REGRESSION: "_" and "%" are literal — john_smith@x.com must not merge with johnXsmith@x.com', async () => {
+    const { client, contacts } = fakeSupabase();
+    seed(contacts, [{ id: 'k1', email: 'johnXsmith@x.com', sources: [] }]);
+    const id = await resolveContact(client, { name: 'John', email: 'john_smith@x.com', ...src });
+    expect(id === 'k1').toBe(false);
+    const id2 = await resolveContact(client, { name: 'Pct', email: '%@x.com', ...src });
+    expect(id2 === 'k1').toBe(false);
+  });
+
+  it('REGRESSION: "*" (a PostgREST wildcard that cannot be escaped) is rejected by exact verification', async () => {
+    const { client, contacts } = fakeSupabase();
+    // Simulate a backend that WOULD return the broad match: the code must still verify exactly.
+    seed(contacts, [{ id: 'k1', email: 'someone@x.com', sources: [] }]);
+    const id = await resolveContact(client, { name: 'Star', email: '*@x.com', ...src });
+    expect(id === 'k1').toBe(false);
+  });
+
+  it('creates a contact when there is no match', async () => {
+    const { client, contacts } = fakeSupabase();
+    const id = await resolveContact(client, { name: 'New', email: 'n@x.com', phone: '8765550101', ...src });
+    expect(id).toBe('c1');
+    expect(contacts[0].status).toBe('NEW');
   });
 });
 

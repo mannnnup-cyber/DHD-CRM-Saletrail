@@ -29,21 +29,29 @@ const SYNC_BUDGET_MS = 45_000;
  * documents consumer_key/consumer_secret query parameters as the fallback.
  * The URL (and so the secret) is never logged.
  */
-async function wcFetch(path: string): Promise<Response> {
+async function wcFetch(path: string, timeoutMs = 20_000): Promise<Response> {
   const url = `${WC_API_BASE}/wp-json/wc/v3/${path}`;
   const basic = Buffer.from(`${WC_CONSUMER_KEY}:${WC_CONSUMER_SECRET}`).toString('base64');
   const base = { Accept: 'application/json', 'User-Agent': WC_USER_AGENT };
+  // One time budget for the whole call (including the retry), so the caller's
+  // deadline holds even when the first attempt is slow.
+  const until = Date.now() + timeoutMs;
+  const left = () => Math.max(1_000, until - Date.now());
 
+  // redirect:'manual' — never follow a redirect with credentials attached. A
+  // www/https/WAF redirect would otherwise carry the query-string secret to
+  // another origin. A 3xx is reported to the owner as a WC_STORE_URL problem.
   const first = await fetch(url, {
     headers: { ...base, Authorization: `Basic ${basic}` },
-    signal: AbortSignal.timeout(20_000),
+    redirect: 'manual',
+    signal: AbortSignal.timeout(left()),
   });
   if (first.status !== 401 || !url.startsWith('https://')) return first;
 
   const sep = url.includes('?') ? '&' : '?';
   return fetch(
     `${url}${sep}consumer_key=${encodeURIComponent(WC_CONSUMER_KEY)}&consumer_secret=${encodeURIComponent(WC_CONSUMER_SECRET)}`,
-    { headers: base, signal: AbortSignal.timeout(20_000) },
+    { headers: base, redirect: 'manual', signal: AbortSignal.timeout(left()) },
   );
 }
 
@@ -222,8 +230,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         let totalPages = startPage;
 
         for (let page = startPage; page < startPage + maxPages && page <= totalPages; page++) {
+          // Never START a fetch the budget can't cover (it would outlive
+          // maxDuration and turn a partial result into a hard 504), and cap its
+          // timeout to what is left.
+          const remaining = deadline - Date.now();
+          if (remaining < 3_000) { partial = true; nextPage = page; break; }
           const r = await wcFetch(
-            `orders?page=${page}&per_page=${perPage}&status=any&orderby=date&order=desc`
+            `orders?page=${page}&per_page=${perPage}&status=any&orderby=date&order=desc`,
+            Math.min(20_000, remaining),
           );
           if (!r.ok) {
             // Report what we already saved rather than hiding it behind the failure
@@ -275,7 +289,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.error('WooCommerce API error:', timedOut ? 'request timed out' : err?.code || err?.name || 'error');
     return res.status(timedOut ? 504 : 500).json({
       success: false,
-      error: timedOut ? 'The store did not respond in time' : (err?.message || 'Internal server error'),
+      // Generic on purpose: this endpoint is unauthenticated, and library error
+      // messages can embed the request URL (which may carry credentials).
+      error: timedOut ? 'The store did not respond in time' : 'Internal server error',
       hint: timedOut ? 'The store may be slow or unreachable from Vercel. Try again shortly.' : undefined,
     });
   }

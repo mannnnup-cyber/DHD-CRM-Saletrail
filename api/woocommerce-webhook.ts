@@ -66,6 +66,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(503).json({ error: 'Webhook not configured' });
   }
 
+  // Reject an oversized declared length up front so the sender gets a clean 413
+  // instead of a connection reset when the stream is torn down mid-upload.
+  if (Number(req.headers['content-length'] || 0) > MAX_BODY_BYTES) {
+    return res.status(413).json({ error: 'Payload too large' });
+  }
   let rawBody = await readRawBody(req);
   if (rawBody === null) return res.status(413).json({ error: 'Payload too large' });
 
@@ -107,8 +112,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (!supabase) {
+    // 503 (not 200) so WooCommerce retries instead of treating the order as saved
     console.error('WooCommerce webhook: Supabase not configured');
-    return res.status(200).json({ ok: true, note: 'supabase not configured' });
+    return res.status(503).json({ error: 'Database not configured' });
   }
 
   // Created and updated deliveries are the same upsert (keyed on woo_order_id)
@@ -116,8 +122,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const out = await syncWooOrders(supabase, [order]);
     if (out.failed > 0) {
       // Non-2xx makes WooCommerce retry the delivery
-      console.error('WooCommerce webhook save failed for order', order.id);
-      return res.status(500).json({ error: out.errors[0] || 'Failed to save order' });
+      console.error('WooCommerce webhook save failed for order', order.id, out.errors[0] || '');
+      return res.status(500).json({ error: 'Failed to save order' });
     }
     return res.status(200).json({ ok: true, topic, orderId: order.id, degradedStatus: out.degradedStatus > 0 });
   }

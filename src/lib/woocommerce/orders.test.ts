@@ -14,6 +14,8 @@ describe('normalizeStoreUrl', () => {
   it('adds https when the scheme is missing', () => expect(normalizeStoreUrl('shop.example.com')).toBe('https://shop.example.com'));
   it('removes a pasted /wp-json suffix', () => expect(normalizeStoreUrl('https://shop.example.com/wp-json/wc/v3/')).toBe('https://shop.example.com'));
   it('keeps a subdirectory install', () => expect(normalizeStoreUrl('https://example.com/shop/')).toBe('https://example.com/shop'));
+  it('upgrades http:// so credentials are never sent in cleartext', () => expect(normalizeStoreUrl('http://shop.example.com')).toBe('https://shop.example.com'));
+  it('lower-cases the scheme', () => expect(normalizeStoreUrl('HTTPS://Shop.example.com/')).toBe('https://Shop.example.com'));
   it('returns empty for blank/undefined', () => {
     expect(normalizeStoreUrl('')).toBe('');
     expect(normalizeStoreUrl(undefined)).toBe('');
@@ -132,6 +134,11 @@ describe('classifyWooFailure', () => {
   });
   it('404 → points at URL / permalinks', () => {
     expect(classifyWooFailure({ status: 404, contentType: 'application/json', body: '{"code":"rest_no_route","message":"No route"}' }).hint).toMatch(/Permalinks/);
+  });
+  it('3xx → tells the owner to fix WC_STORE_URL; credentials are never sent on', () => {
+    const f = classifyWooFailure({ status: 301, contentType: 'text/html', body: '' });
+    expect(f.error).toMatch(/redirected/);
+    expect(f.hint).toMatch(/WC_STORE_URL/);
   });
   it('5xx → store-side error', () => expect(classifyWooFailure({ status: 502, body: '' }).error).toMatch(/server error \(502\)/));
   it('strips HTML from messages and never echoes the raw body', () => {
