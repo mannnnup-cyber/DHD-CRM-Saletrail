@@ -1,9 +1,13 @@
 @import "tailwindcss";
 
 /*
- * FollOps design tokens — Phase 1 (WP-FOLLOPS-REDESIGN).
- * Additive only: existing utility classes (bg-gray-*, text-amber-*) keep working.
- * Colors per docs/context/BRAND.md (navy/gold) and the approved token spec.
+ * FollOps design system — Phase 2 (WP-FOLLOPS-REDESIGN).
+ * Layer 1: brand primitives + semantic tokens (from Phase 1).
+ * Layer 2: palette remap — Tailwind gray ladder maps to FollOps navy surfaces,
+ *          amber ladder maps to Opportunity Gold, blue accents map to Intelligence Blue.
+ *          Every existing bg-gray-* / text-amber-* class in all 22 pages now
+ *          renders the brand with zero markup edits (Phase 3 strategy).
+ * Colors per docs/context/BRAND.md and the approved logo system guide.
  */
 @theme {
   /* Primitives — named for what they are */
@@ -20,7 +24,7 @@
   --color-surface-2: #16345C;     /* elevated: modals, dropdowns, hover */
   --color-surface-3: #1C3F6E;     /* highest: tooltips, active states */
 
-  /* Text (all ≥4.5:1 on surface-0/1) */
+  /* Text (all at least 4.5:1 on surface-0/1) */
   --color-text-hi: #F4F7FB;       /* primary text */
   --color-text-mid: #B9C6D6;      /* secondary text */
   --color-text-low: #7E90A6;      /* muted text */
@@ -30,7 +34,7 @@
   --color-ok: #34D399;
   --color-warn: #FBBF24;
   --color-danger: #F87171;        /* the ONLY full-saturation alert */
-  --color-unknown: #94A3B8;       /* "no data" ≠ OK green */
+  --color-unknown: #94A3B8;       /* "no data" is not OK green */
 
   /* Typography per BRAND.md */
   --font-display: "Montserrat", system-ui, sans-serif;
@@ -39,5 +43,53 @@
   /* Shape, depth, motion */
   --shadow-card: 0 1px 2px rgba(0,0,0,.35);
   --radius-card: 14px;
-  --dur-motion: 150ms;            /* interaction-design skill: ≤150ms */
+  --dur-motion: 150ms;            /* interaction-design skill: max 150ms */
+
+  /* ---- Palette remap (Phase 3 strategy applied early) ----
+   * gray ladder maps to navy surfaces; relative order preserved so
+   * elevation, muted text, and hover states keep their meaning. */
+  --color-gray-950: #081D33;
+  --color-gray-900: #10294A;
+  --color-gray-800: #16345C;
+  --color-gray-700: #1C3F6E;
+  --color-gray-600: #7E90A6;
+  --color-gray-500: #7E90A6;
+  --color-gray-400: #B9C6D6;
+  --color-gray-300: #D5DEE9;
+  --color-gray-200: #E6EDF5;
+  --color-gray-100: #F0F4F9;
+  --color-gray-50: #F8F9FB;
+
+  /* amber ladder maps to Opportunity Gold */
+  --color-amber-50: #FFFAE5;
+  --color-amber-100: #FFF3C4;
+  --color-amber-200: #FEECA6;
+  --color-amber-300: #FDE07A;
+  --color-amber-400: #FDD845;
+  --color-amber-500: #F2B705;
+  --color-amber-600: #D99E04;
+  --color-amber-700: #B58403;
+  --color-amber-800: #8A6A03;
+  --color-amber-900: #6B5302;
+
+  /* blue ladder accents map to Intelligence Blue (lightened steps stay readable on navy) */
+  --color-blue-300: #8FB6DF;
+  --color-blue-400: #5B93CF;
+  --color-blue-500: #2B72B8;
+  --color-blue-600: #1F5A97;
+}
+
+/* Base typography per BRAND.md: Inter body, Montserrat display */
+body {
+  font-family: var(--font-body);
+}
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+}
+
+/* Focus visibility (Phase 4 a11y seed) — gold outline, no mouse impact */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
