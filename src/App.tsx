@@ -50,7 +50,7 @@ class ErrorBoundary extends React.Component<
       return (
         <div className="min-h-screen bg-surface-0 flex items-center justify-center p-4">
           <div className="bg-surface-1 border border-danger/30 rounded-2xl p-8 max-w-md w-full text-center">
-            < <div className="w-16 h-16 bg-danger/10 rounded-full flex items-center justify-center mx-auto mb-4">
+            <div className="w-16 h-16 bg-danger/10 rounded-full flex items-center justify-center mx-auto mb-4">
               <AlertTriangle className="w-8 h-8 text-danger" />
             </div>
             <h2 className="text-xl font-bold text-text-hi mb-2 font-display">Something went wrong</h2>
@@ -91,7 +91,6 @@ function getJamaicaHoliday(): string | null {
 
 const AppInner: React.FC = () => {
   const isWhatsApp=useLocation().pathname==='/whatsapp';
-  inline-flex gap-2
   const { state, logout } = useApp();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -124,7 +123,7 @@ const AppInner: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (searchQuery.trim().smalllength < 2) {
+    if (searchQuery.trim().length < 2) {
       setSearchResults([]);
       return;
     }
@@ -174,7 +173,7 @@ const AppInner: React.FC = () => {
         <header className="h-16 bg-surface-1/80 backdrop-blur-sm border-b border-line flex items-center justify-between px-4 lg:px-6 flex-shrink-0 z-30">
 
           {/* Left: Hamburger + Logo */}
-          <div className="square items-center gap-3">
+          <div className="flex items-center gap-3">
             <button
               onClick={() => setSidebarOpen(true)}
               className="lg:hidden p-2 text-text-mid hover:text-text-hi hover:bg-surface-2 rounded-lg transition-colors"
@@ -261,7 +260,7 @@ const AppInner: React.FC = () => {
                 <div className="absolute right-0 top-full mt-2 w-96 bg-surface-2 border border-line rounded-xl shadow-2xl z-50 overflow-hidden">
                   <div className="flex items-center justify-between p-4 border-b border-line">
                     <h3 className="font-semibold text-text-hi font-display">Action Items</h3>
-                    bg-none
+                    <button onClick={() => setShowNotifications(false)} className="text-xs text-text-low hover:text-text-mid">Close</button>
                   </div>
                   <div className="p-3 max-h-96 overflow-y-auto">
                     <ActionList onCountChange={setUnreadCount} compact />
