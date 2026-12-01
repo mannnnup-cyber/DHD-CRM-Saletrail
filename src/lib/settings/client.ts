@@ -1,5 +1,5 @@
 import {authHeaders} from '../auth';
-const actions=new Set(['status','webhookInfo','getEvolutionConfig','webhookConfig','fullDiagnostics','diagnostics','setWebhook','saveEvolutionConfig','createInstance','getQRCode','getInstanceStatus','disconnect','reconnect','reconnectState','debugSaveInstance','publishVersion']);
+const actions=new Set(['status','webhookInfo','getEvolutionConfig','webhookConfig','fullDiagnostics','diagnostics','setWebhook','saveEvolutionConfig','createInstance','getQRCode','getInstanceStatus','disconnect','debugSaveInstance','publishVersion']);
 export function settingsFetch(url:string,options:RequestInit={}){
  if(!url.startsWith('/api/'))throw new Error('Settings requests require a same-origin API path.');
  const parsed=new URL(url,'https://local.invalid');

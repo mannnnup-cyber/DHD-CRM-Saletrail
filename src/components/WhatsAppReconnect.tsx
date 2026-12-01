@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, RefreshCw, X } from 'lucide-react';
-import { settingsFetch } from '../lib/settings/client';
+import { authHeaders } from '../lib/auth';
 import { formatPairingCode, normalizePairingNumber } from '../lib/whatsapp/reconnect-server';
 
 /**
@@ -22,6 +22,16 @@ interface Props {
   /** Called once when the provider reports the instance is connected again. */
   onConnected: () => void;
 }
+
+/** Same-origin POST to the reconnect endpoints with the current user's auth. */
+const reconnectFetch = (action: 'reconnect' | 'reconnectState', body?: unknown) =>
+  fetch(`/api/whatsapp?action=${action}`, {
+    method: 'POST',
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+    redirect: 'error',
+    credentials: 'same-origin',
+  });
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
@@ -54,11 +64,7 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
     const mine = ++seq.current;
     if (!opts.silent) { setPhase('loading'); setError(null); setNeedsLink(false); }
     try {
-      const r = await settingsFetch('/api/whatsapp?action=reconnect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(m === 'code' ? { method: 'code', phone: opts.phoneDigits } : { method: 'qr' }),
-      });
+      const r = await reconnectFetch('reconnect', m === 'code' ? { method: 'code', phone: opts.phoneDigits } : { method: 'qr' });
       const data = await r.json().catch(() => ({}));
       if (mine !== seq.current) return;
       if (data?.success && data.connected) { markConnected(); return; }
@@ -99,7 +105,7 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
       pollBusy.current = true;
       const mine = seq.current;
       try {
-        const r = await settingsFetch('/api/whatsapp?action=reconnectState', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+        const r = await reconnectFetch('reconnectState');
         const data = await r.json().catch(() => ({}));
         if (mine === seq.current && data?.success && data.connected) markConnected();
       } catch { /* transient — the next tick retries */ }

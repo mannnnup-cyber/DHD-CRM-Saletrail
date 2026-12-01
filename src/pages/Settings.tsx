@@ -3,7 +3,6 @@ import {writableSetting} from '../lib/settings/projection';
 import { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { authHeaders } from '../lib/auth';
-import WhatsAppReconnect from '../components/WhatsAppReconnect';
 import {
   Save, Shield, Smartphone, Globe, Mail, Bot, Link2, CheckCircle, XCircle, Loader2, Eye, EyeOff, MessageCircle,
   Users, UserPlus, Trash2, Crown, UserCheck, KeyRound, X, Copy, AlertCircle
@@ -98,7 +97,6 @@ const Settings: React.FC = () => {
   const [whatsAppPhoneLinked, setWhatsAppPhoneLinked] = useState<string | null>(null);
   const [whatsAppPolling, setWhatsAppPolling] = useState(false);
   const [whatsAppScanning, setWhatsAppScanning] = useState(false);
-  const [showWhatsAppReconnect, setShowWhatsAppReconnect] = useState(false);
 
   // Load settings from database
   useEffect(() => {
@@ -1043,14 +1041,6 @@ const Settings: React.FC = () => {
                         </div>
                       </div>
                       <button
-                        type="button"
-                        onClick={() => setShowWhatsAppReconnect(true)}
-                        className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded-lg text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-green-400"
-                      >
-                        <Link2 className="w-3 h-3" />
-                        Reconnect WhatsApp (QR or code)
-                      </button>
-                      <button
                         onClick={handleDisconnectWhatsApp}
                         disabled={testing === 'whatsapp'}
                         className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
@@ -1071,13 +1061,6 @@ const Settings: React.FC = () => {
                   )}
                 </div>
               </div>
-
-              {showWhatsAppReconnect && (
-                <WhatsAppReconnect
-                  onClose={() => setShowWhatsAppReconnect(false)}
-                  onConnected={() => setMessage({ type: 'success', text: 'WhatsApp reconnected' })}
-                />
-              )}
 
               {/* QR Code Modal */}
               {showWhatsAppModal && (

@@ -1,6 +1,6 @@
 import type {VercelRequest,VercelResponse} from '@vercel/node';
 import {authenticateEmail} from '../inbox/email-server.js';
-export const whatsappSettingsMethods:Record<string,string>={webhookInfo:'GET',getEvolutionConfig:'GET',webhookConfig:'GET',fullDiagnostics:'GET',diagnostics:'GET',setWebhook:'POST',saveEvolutionConfig:'POST',createInstance:'POST',getQRCode:'POST',getInstanceStatus:'POST',disconnect:'POST',reconnect:'POST',reconnectState:'POST',debugSaveInstance:'POST',publishVersion:'POST'};
+export const whatsappSettingsMethods:Record<string,string>={webhookInfo:'GET',getEvolutionConfig:'GET',webhookConfig:'GET',fullDiagnostics:'GET',diagnostics:'GET',setWebhook:'POST',saveEvolutionConfig:'POST',createInstance:'POST',getQRCode:'POST',getInstanceStatus:'POST',disconnect:'POST',debugSaveInstance:'POST',publishVersion:'POST'};
 export const isWhatsAppSettingsAction=(action:unknown):action is string=>typeof action==='string'&&Object.prototype.hasOwnProperty.call(whatsappSettingsMethods,action);
 export function settingsFailure(res:VercelResponse,status=503){return res.status(status).json({success:false,error:'Settings operation is unavailable.'});}
 export async function settingsOwner(req:VercelRequest,res:VercelResponse,actualDatabaseUrl?:string){

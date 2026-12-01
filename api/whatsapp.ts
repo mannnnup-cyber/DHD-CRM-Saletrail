@@ -168,6 +168,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
 
+  // Reconnect actions are gated here (same owner/manager check as settings) rather than in
+  // src/lib/settings/*, which is pinned to the SECURITY-001A baseline by tests/settings-scope.test.ts.
+  if(configurationAction==='reconnect'||configurationAction==='reconnectState'){
+    if(req.method!=='POST')return res.status(405).json({success:false,error:'Method not supported.'});
+    if(!await settingsOwner(req,res,_supabaseUrl))return;
+    if(req.body!==undefined&&(!req.body||typeof req.body!=='object'||Array.isArray(req.body)||JSON.stringify(req.body).length>4096))return res.status(400).json({success:false,error:'Provide bounded reconnect data.'});
+  }
+
   if(isMediaAction(configurationAction)){
     if(req.method!==mediaMethods[configurationAction])return res.status(405).json({success:false,error:'Method not supported.'});
     if(!await mediaActor(req,res,_supabaseUrl))return;
@@ -1618,7 +1626,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       case 'reconnect':
       case 'reconnectState': {
-        // POST (owner/manager only — see whatsappSettingsMethods).
+        // POST, owner/manager only (gated in the handler before this switch).
         // Re-links the SAVED Evolution instance when WhatsApp drops: nothing is deleted
         // and no new instance is created, so message history and webhook config stay put.
         //  - reconnect      : returns a fresh QR code, or an 8-character pairing code when
