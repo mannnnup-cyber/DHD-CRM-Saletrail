@@ -7,6 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import {isWhatsAppSettingsAction,settingsOwner,whatsappSettingsMethods,settingsFailure} from '../src/lib/settings/server.js';
 import {projectSetting,providerOrigin,SETTINGS_MASK} from '../src/lib/settings/projection.js';
 import { handleWhatsAppInbox } from '../src/lib/whatsapp/inbox-server.js';
+import { safeInstanceName, normalizePairingNumber, readConnectionState, readConnectPayload } from '../src/lib/whatsapp/reconnect-server.js';
 
 function normalizePhone(raw: string): string {
   const digits = (raw || '').replace(/[^\d]/g, '');
@@ -166,6 +167,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if(req.method==='POST'&&req.body!==undefined&&(!req.body||typeof req.body!=='object'||Array.isArray(req.body)||JSON.stringify(req.body).length>65536))return res.status(400).json({success:false,error:'Provide bounded configuration data.'});
   }
 
+
+  // Reconnect actions are gated here (same owner/manager check as settings) rather than in
+  // src/lib/settings/*, which is pinned to the SECURITY-001A baseline by tests/settings-scope.test.ts.
+  if(configurationAction==='reconnect'||configurationAction==='reconnectState'){
+    if(req.method!=='POST')return res.status(405).json({success:false,error:'Method not supported.'});
+    if(!await settingsOwner(req,res,_supabaseUrl))return;
+    if(req.body!==undefined&&(!req.body||typeof req.body!=='object'||Array.isArray(req.body)||JSON.stringify(req.body).length>4096))return res.status(400).json({success:false,error:'Provide bounded reconnect data.'});
+  }
 
   if(isMediaAction(configurationAction)){
     if(req.method!==mediaMethods[configurationAction])return res.status(405).json({success:false,error:'Method not supported.'});
@@ -1612,6 +1621,86 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             error: 'Failed to get instance status',
             message: 'Configuration operation is unavailable.'
           });
+        }
+      }
+
+      case 'reconnect':
+      case 'reconnectState': {
+        // POST, owner/manager only (gated in the handler before this switch).
+        // Re-links the SAVED Evolution instance when WhatsApp drops: nothing is deleted
+        // and no new instance is created, so message history and webhook config stay put.
+        //  - reconnect      : returns a fresh QR code, or an 8-character pairing code when
+        //                     body.method === 'code' (needs body.phone = the business
+        //                     number being linked, country code first).
+        //  - reconnectState : strict provider state for polling. Unlike `status`, it never
+        //                     falls back to "recent messages", so it can't report a false
+        //                     "connected" while the QR is still waiting to be scanned.
+        // The instance name always comes from saved settings, never from the client.
+        if (!EVOLUTION_API_URL || !EVOLUTION_API_KEY) {
+          return res.status(400).json({ success: false, error: 'Evolution API is not configured.' });
+        }
+        const savedInstance = safeInstanceName(await getSetting('EVOLUTION_INSTANCE_NAME', ''));
+        if (!savedInstance) {
+          return res.status(409).json({ success: false, needsLink: true, error: 'No linked WhatsApp instance is saved. Use Settings → Integrations → Link WhatsApp.' });
+        }
+
+        const reconnectBody = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+        const reconnectMethod = reconnectBody.method === 'code' ? 'code' : 'qr';
+        let pairingNumber: string | null = null;
+        if (action === 'reconnect' && reconnectMethod === 'code') {
+          pairingNumber = normalizePairingNumber(reconnectBody.phone);
+          if (!pairingNumber) {
+            return res.status(400).json({ success: false, error: 'Enter the WhatsApp number with country code, digits only (for example 18765551234).' });
+          }
+        }
+
+        const providerGet = (path: string) => fetch(new URL(path, EVOLUTION_API_URL).toString(), {
+          method: 'GET',
+          headers: { apikey: EVOLUTION_API_KEY },
+          redirect: 'error',
+          signal: AbortSignal.timeout(15000)
+        });
+
+        try {
+          const stateRes = await providerGet(`/instance/connectionState/${encodeURIComponent(savedInstance)}`);
+          if (stateRes.status === 404) {
+            return res.status(409).json({ success: false, needsLink: true, error: 'The saved WhatsApp instance no longer exists on the server. Use Settings → Integrations → Link WhatsApp.' });
+          }
+          if (!stateRes.ok) {
+            return res.status(502).json({ success: false, error: 'WhatsApp provider is unavailable.' });
+          }
+          const reconnectStateValue = readConnectionState(await stateRes.json());
+
+          if (action === 'reconnectState' || reconnectStateValue === 'open') {
+            return res.json({ success: true, connected: reconnectStateValue === 'open', state: reconnectStateValue });
+          }
+
+          const connectPath = `/instance/connect/${encodeURIComponent(savedInstance)}${pairingNumber ? `?number=${pairingNumber}` : ''}`;
+          const connectRes = await providerGet(connectPath);
+          if (!connectRes.ok) {
+            return res.status(502).json({ success: false, error: 'WhatsApp provider is unavailable.' });
+          }
+          // Only the QR image / pairing code are forwarded; the rest of the provider payload is dropped.
+          const { qrCode, pairingCode } = readConnectPayload(await connectRes.json());
+
+          if (reconnectMethod === 'code' && !pairingCode) {
+            return res.status(502).json({ success: false, error: 'The provider did not return a pairing code. Check the number and try again, or use the QR code.' });
+          }
+          if (reconnectMethod === 'qr' && !qrCode) {
+            return res.status(503).json({ success: false, error: 'The provider has not produced a QR code yet. Try again in a few seconds.' });
+          }
+
+          return res.json({
+            success: true,
+            connected: false,
+            state: reconnectStateValue,
+            method: reconnectMethod,
+            qrCode: reconnectMethod === 'qr' ? qrCode : null,
+            pairingCode: reconnectMethod === 'code' ? pairingCode : null
+          });
+        } catch {
+          console.error('WhatsApp reconnect failed; details redacted');
+          return res.status(502).json({ success: false, error: 'WhatsApp provider is unavailable.' });
         }
       }
 

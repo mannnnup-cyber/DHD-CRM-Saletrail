@@ -2,6 +2,17 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-01 — WhatsApp reconnect from the CRM UI (branch `feat/whatsapp-reconnect`, not merged or deployed)
+
+- **Problem:** when the Evolution/Baileys session dropped, the red "WhatsApp disconnected" banner had no action. The only recovery was Settings → Disconnect (which deletes the instance) → Link WhatsApp (which creates a brand-new instance).
+- **New:** owners/managers get a **Reconnect** button on that banner and on the WhatsApp → Setup status card. It re-links the *saved* instance (nothing deleted, history/webhook/instance name untouched) by **QR code** (auto-refreshes every 30 s) or by **pairing code** (enter the business number, type the 8-character code in WhatsApp → Linked devices → Link with phone number instead). The dialog polls the provider and confirms when the phone is linked; it gives up after 5 minutes instead of looping.
+- **API:** `POST /api/whatsapp?action=reconnect` (`{method:'qr'|'code', phone?}`) and `?action=reconnectState`. Both are gated in the handler with `settingsOwner` (owner/manager, POST only, 4 KB body cap); `src/lib/settings/*` and `Settings.tsx` are untouched because `settings-scope.test.ts` pins them to the SECURITY-001A baseline. The Settings card has no Reconnect button for the same reason. 401/403/405 are covered by a new containment test. The instance name always comes from saved settings (never the client). Only the QR data-URL / pairing code are returned; other provider fields are dropped. `reconnectState` is a strict provider check with no "recent messages" fallback, so it cannot report connected while a QR is still unscanned. If the saved instance is gone, the response is `needsLink` and the UI points to Settings → Link WhatsApp.
+- **Tests added:** helper unit tests (`reconnect-server.test.ts`), backend behaviour tests in `tests/settings-containment.test.ts`, UI tests in `WhatsApp.test.tsx`.
+- **Verification limits:** written in an environment without installed dependencies, so `vitest`, `type-check` and `build` were NOT run. Only the pure helper module was executed (all assertions passed) and every changed file was syntax-checked. GitNexus tools were unavailable; scope was verified with `git diff/status`. Run `npm test`, `npm run type-check` and `npm run build`, then try it against the live Evolution server, before merging.
+- **Not changed:** the existing Settings → Link/Disconnect flow; `status` behaviour; no credentials or database changes.
+
+---
+
 ## 2026-11-30 — WooCommerce connector repair (branch `fix/woocommerce-connector`, local — not pushed or deployed)
 
 - **Diagnosis instead of a bare 403:** failed REST calls now return what happened and what to do — WooCommerce JSON 401/403 (key/permission) vs HTML 403 (firewall/WAF block) vs 404 (URL/permalinks). Credentials and response bodies are never logged or returned.

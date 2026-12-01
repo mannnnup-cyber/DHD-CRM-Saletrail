@@ -2,25 +2,27 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-vi.mock('../context/AppContext', () => ({ useApp: () => ({ state: { user: { id: 'owner-1', name: 'Owner', role: 'owner' } }, addCall: vi.fn() }) }));
+vi.mock('../context/AppContext', () => ({ useApp: () => ({ state: { user: { id: 'owner-1', name: 'Owner', role: session.role } }, addCall: vi.fn() }) }));
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
-const session=vi.hoisted(()=>({token:'synthetic'}));
+const session=vi.hoisted(()=>({token:'synthetic',role:'owner'}));
 vi.mock('../lib/auth', () => ({ getAccessToken:()=> session.token, authHeaders: () => session.token?({ Authorization: `Bearer ${session.token}` }):({}) }));
 import WhatsApp from './WhatsApp';
-let root: Root; let container: HTMLDivElement; let unavailable = false;
+let root: Root; let container: HTMLDivElement; let unavailable = false; let disconnected = false;
 const chat = { id: '18760000000@s.whatsapp.net', name: 'Synthetic customer', lastMessage: 'Synthetic incoming', timestamp: '2026-10-21T12:00:00Z', unread: 0 };
 let sourceChats = [chat];
 const incomingId = '10000000-0000-4000-8000-000000000001';
 const outgoingId = '10000000-0000-4000-8000-000000000002';
 const flush = () => act(async () => { for (let i=0; i<12; i++) await Promise.resolve(); });
 beforeEach(async () => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; unavailable=false; sourceChats=[chat];session.token='synthetic';
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; unavailable=false; disconnected=false; sourceChats=[chat];session.token='synthetic';session.role='owner';
   Object.defineProperty(document,'visibilityState',{ configurable:true,value:'visible' });
   HTMLElement.prototype.scrollIntoView=vi.fn();
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
     const action = new URL(url,'https://local.test').searchParams.get('action');
     const values: Record<string, any> = {
-      status: {success:true, connected:true}, webhookInfo: {success:true,configured:true},
+      status: {success:true, connected:!disconnected},
+      reconnect: JSON.parse(String(options?.body||'{}')).method==='code' ? {success:true,connected:false,method:'code',qrCode:null,pairingCode:'ABCD1234'} : {success:true,connected:false,method:'qr',qrCode:'data:image/png;base64,AAAA',pairingCode:null},
+      reconnectState: {success:true,connected:false,state:'connecting'}, webhookInfo: {success:true,configured:true},
       chatsFromDb: {success:true,chats:sourceChats}, getEvolutionConfig: {success:true,apiUrl:'https://provider.example'},
       inboxUnread: unavailable ? {success:false,error:'CRM unread tracking unavailable'} : {success:true,counts:[{chat_id:chat.id,unread_count:1300}]},
       messages: {success:true,messages:[{id:'provider1',storageId:incomingId,text:'Synthetic incoming',timestamp:1792584000,fromMe:false,status:'unknown',type:'text'},{id:'provider2',storageId:outgoingId,text:'Synthetic outgoing',timestamp:1792584001,fromMe:true,status:'unknown',type:'text'}]},
@@ -148,4 +150,52 @@ describe('WhatsApp inbox UI and attachment lifecycle',()=>{
   it('clears private draft metadata immediately on actor change and allows a new actor draft',async()=>{await open();const read=reader();await choose();const caption=container.querySelector('[placeholder="Caption (optional)"]')!;await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(caption,'Private actor A caption');caption.dispatchEvent(new Event('input',{bubbles:true}));});session.token='actor-B';await act(async()=>root.render(<WhatsApp/>));await flush();expect(read()).toBeUndefined();expect(vi.mocked(fetch).mock.calls.some(([u])=>String(u).includes('action=sendFile'))).toBe(false);expect(container.querySelector('[aria-label="Attachment draft"]')).toBeNull();expect(container.textContent).not.toContain('invoice.pdf');expect(container.textContent).not.toContain('Private actor A caption');await choose();expect(container.querySelector('[aria-label="Attachment draft"]')).toBeTruthy();await send();expect(read()).toBeTruthy();await act(async()=>{read().result='data:application/pdf;base64,YQ==';read().onload();});await flush();const sent=vi.mocked(fetch).mock.calls.find(([u])=>String(u).includes('action=sendFile'));expect(sent?.[1]?.headers).toMatchObject({Authorization:'Bearer actor-B'});});
   it('locks uncertain dispatched uploads after a token change without painting success',async()=>{await open();const read=reader();let resolve:any;const baseline=vi.mocked(fetch).getMockImplementation()!;vi.mocked(fetch).mockImplementation((u:any,o:any)=>String(u).includes('action=sendFile')?new Promise(r=>{resolve=r;}):baseline(u,o));await choose();await send();await act(async()=>{read().result='data:application/pdf;base64,YQ==';read().onload();});await flush();expect(resolve).toBeTypeOf('function');session.token='changed';resolve({ok:true,status:200,json:async()=>({success:true,messageId:'sent'})});await flush();expect(container.textContent).toContain('Upload outcome is unknown');expect(container.querySelector('[aria-label="Attachment draft"]')).toBeNull();});
   it('keeps Escape closed when focus returns from a search result',async()=>{const baseline=vi.mocked(fetch).getMockImplementation()!;vi.mocked(fetch).mockImplementation((u:any,o:any)=>String(u).includes('action=searchUnified')?Promise.resolve({ok:true,json:async()=>({success:true,results:[{id:chat.id,type:'chat',chatId:chat.id,name:'Result one',phone:'18760000000',status:'active'}]})} as any):baseline(u,o));const input=container.querySelector('[aria-label="Search WhatsApp conversations"]') as HTMLInputElement;await act(async()=>{input.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'Result');input.dispatchEvent(new Event('input',{bubbles:true}));});await act(async()=>{await new Promise(r=>setTimeout(r,360));});await flush();const result=container.querySelector('[data-search-result]') as HTMLButtonElement;expect(result).toBeTruthy();await act(async()=>{result.focus();result.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));});await flush();expect(document.activeElement).toBe(input);expect(container.querySelector('#whatsapp-search-results')).toBeNull();});
+});
+describe('WhatsApp reconnect',()=>{
+  const rerender=async()=>{await act(async()=>root.unmount());root=createRoot(container);await act(async()=>root.render(<WhatsApp/>));await flush();await flush();};
+  const reconnectButton=()=>Array.from(container.querySelectorAll('button')).find(b=>b.textContent?.trim()==='Reconnect');
+  const dialog=()=>container.querySelector('[role="dialog"][aria-labelledby="wa-reconnect-title"]');
+  const reconnectCalls=()=>vi.mocked(fetch).mock.calls.filter(([u])=>String(u).endsWith('action=reconnect'));
+  const typeInto=(input:HTMLInputElement,value:string)=>act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));});
+  const openDialog=async()=>{disconnected=true;await rerender();await act(async()=>reconnectButton()!.click());await flush();};
+  it('offers Reconnect on the disconnect banner to owners and shows a QR code for the saved instance',async()=>{
+    disconnected=true;await rerender();
+    expect(container.textContent).toContain('WhatsApp disconnected');
+    await act(async()=>reconnectButton()!.click());await flush();
+    expect(dialog()).toBeTruthy();
+    expect(dialog()!.querySelector('img[alt="WhatsApp link QR code"]')?.getAttribute('src')).toBe('data:image/png;base64,AAAA');
+    const first=reconnectCalls()[0];
+    expect(first[1]?.method).toBe('POST');
+    expect(JSON.parse(String(first[1]?.body))).toEqual({method:'qr'});
+  });
+  it('links by pairing code: needs a valid number, sends digits only, shows the grouped code and keeps the number',async()=>{
+    await openDialog();
+    const tab=Array.from(container.querySelectorAll('[role="tab"]')).find(t=>t.textContent==='Use a code') as HTMLElement;
+    await act(async()=>tab.click());await flush();
+    const get=Array.from(container.querySelectorAll('button')).find(b=>b.textContent?.includes('Get pairing code')) as HTMLButtonElement;
+    expect(get.disabled).toBe(true);
+    const input=container.querySelector('#wa-reconnect-phone') as HTMLInputElement;
+    await typeInto(input,'+1 876 555 1234');await flush();
+    expect(get.disabled).toBe(false);
+    await act(async()=>get.click());await flush();
+    const call=reconnectCalls().pop()!;
+    expect(JSON.parse(String(call[1]?.body))).toEqual({method:'code',phone:'18765551234'});
+    expect(dialog()!.textContent).toContain('ABCD-1234');
+    expect(input.value).toBe('+1 876 555 1234');
+  });
+  it('closes on Escape',async()=>{
+    await openDialog();
+    await act(async()=>{dialog()!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));});
+    expect(dialog()).toBeNull();
+  });
+  it('keeps the reconnect control away from reps and tells them who can use it',async()=>{
+    session.role='sales_rep';disconnected=true;await rerender();
+    expect(reconnectButton()).toBeUndefined();
+    expect(container.textContent).toContain('Ask an owner or manager to reconnect it.');
+    expect(reconnectCalls()).toHaveLength(0);
+  });
+  it('shows no reconnect prompt while WhatsApp is connected',async()=>{
+    expect(container.textContent).not.toContain('WhatsApp disconnected');
+    expect(reconnectButton()).toBeUndefined();
+  });
 });
