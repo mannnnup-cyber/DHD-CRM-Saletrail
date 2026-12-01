@@ -9,6 +9,7 @@ import { authHeaders, getAccessToken } from '../lib/auth';
 import { unreadBadge, selectUnreadChats, validChatId } from '../lib/whatsapp/inbox';
 import {usePhoneLabels} from '../lib/whatsapp/use-phone-labels';
 import {WhatsAppLabelControls,PhoneLabelChips} from '../components/WhatsAppLabels';
+import WhatsAppReconnect from '../components/WhatsAppReconnect';
 
 // WhatsApp API is handled by backend /api/whatsapp (Evolution API / Baileys)
 // This avoids CORS issues and keeps credentials secure
@@ -179,6 +180,9 @@ export default function WhatsApp() {
   const [callTimer, setCallTimer] = useState(0);
   const callTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [connected, setConnected] = useState<boolean | null>(null);
+  const [showReconnect, setShowReconnect] = useState(false);
+  // Same roles the backend allows for connection settings (settingsOwner): owner or manager.
+  const canReconnect = state.user?.role === 'owner' || state.user?.role === 'manager';
   const [webhookStatus, setWebhookStatus] = useState<{ configured: boolean; url: string; lastMessageAt?: string | null } | null>(null);
   const [loading, setLoading] = useState(false);
   const [chats, setChats] = useState<Chat[]>([]);
@@ -1530,7 +1534,16 @@ export default function WhatsApp() {
           {connected === false && (
             <div className="flex items-center gap-3 px-4 py-3 bg-red-500/20 border border-red-500/40 rounded-xl text-red-300 text-sm">
               <WifiOff className="w-4 h-4 flex-shrink-0" />
-              <span><strong>WhatsApp disconnected</strong> — check that your Evolution API instance is running and the business phone is linked. Messages sent to your number are not being received.</span>
+              <span className="flex-1"><strong>WhatsApp disconnected</strong> — check that your Evolution API instance is running and the business phone is linked. Messages sent to your number are not being received.{!canReconnect && ' Ask an owner or manager to reconnect it.'}</span>
+              {canReconnect && (
+                <button
+                  type="button"
+                  onClick={() => setShowReconnect(true)}
+                  className="flex-shrink-0 min-h-[44px] px-4 bg-red-500 hover:bg-red-400 text-white text-sm font-semibold rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-200"
+                >
+                  Reconnect
+                </button>
+              )}
             </div>
           )}
           {/* Webhook gap banner — shown when no messages received in >2 hours */}
@@ -2745,9 +2758,18 @@ export default function WhatsApp() {
                    connected === false ? 'WhatsApp Not Connected' : 'Checking Connection...'}
                 </p>
                 <p className="text-gray-400 text-sm">
-                  {connected === null ? 'Checking...' : 'Instance is authorized and ready'}
+                  {connected === null ? 'Checking...' : connected ? 'Instance is authorized and ready' : 'The business phone is not linked right now'}
                 </p>
               </div>
+              {canReconnect && connected !== true && (
+                <button
+                  type="button"
+                  onClick={() => setShowReconnect(true)}
+                  className="ml-auto min-h-[44px] px-4 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-green-400"
+                >
+                  Reconnect
+                </button>
+              )}
             </div>
           </div>
 
@@ -3081,6 +3103,13 @@ export default function WhatsApp() {
             </div>
           </div>
         </div>
+      )}
+
+      {showReconnect && canReconnect && (
+        <WhatsAppReconnect
+          onClose={() => setShowReconnect(false)}
+          onConnected={() => { void checkStatus(); void checkWebhookStatus(); }}
+        />
       )}
 
       {/* Lightbox */}
