@@ -77,6 +77,7 @@ export default function WooCommerce() {
   const [loadingMore, setLoadingMore]   = useState(false);
   const [syncing, setSyncing]           = useState(false);
   const [lastSync, setLastSync]         = useState('');
+  const [syncNote, setSyncNote]         = useState<{ text: string; warn: boolean } | null>(null);
   const [searchOrder, setSearchOrder]   = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
   const [productFilter, setProductFilter] = useState('');
@@ -159,8 +160,10 @@ export default function WooCommerce() {
     return u;
   };
 
-  const syncOrders = useCallback(async () => {
+  // Returns true when the page was refreshed, so callers can stop on failure.
+  const syncOrders = useCallback(async (): Promise<boolean> => {
     setSyncing(true); setError('');
+    let ok = false;
     try {
       const d = await fetch(buildUrl(1)).then(r => r.json());
       if (d.success) {
@@ -169,10 +172,51 @@ export default function WooCommerce() {
         const t = new Date().toLocaleString(); setLastSync(t);
         localStorage.setItem('wc_orders', JSON.stringify(d.orders));
         localStorage.setItem('wc_last_sync', t);
-      } else setError(d.error || 'Failed to sync');
+        ok = true;
+      } else setError([d.error || 'Failed to sync', d.hint].filter(Boolean).join(' — '));
     } catch (e: any) { setError(e.message); }
     setSyncing(false);
+    return ok;
   }, []);
+
+  // Save recent orders to the CRM database and link/create contacts. Only runs
+  // from the manual "Sync Now" buttons — the 15-minute auto-refresh above just
+  // refreshes this page and must not create contacts on its own.
+  // If the server stops early (time budget) it reports `partial` + `nextPage`;
+  // follow that (bounded) so "continue" really continues from where it stopped.
+  const persistOrders = async () => {
+    const total = { synced: 0, failed: 0, contactsLinked: 0, partial: false };
+    try {
+      let page = 1;
+      for (let call = 0; call < 5; call++) {
+        const d = await fetch(`/api/woocommerce?action=syncOrders&per_page=50&page=${page}`).then(r => r.json());
+        if (!d.success) {
+          const why = [d.error, d.hint].filter(Boolean).join(' — ') || 'unknown error';
+          setSyncNote({ text: `CRM save failed${total.synced ? ` after ${total.synced} orders` : ''}: ${why}`, warn: true });
+          return;
+        }
+        total.synced += d.synced || 0; total.failed += d.failed || 0; total.contactsLinked += d.contactsLinked || 0;
+        total.partial = !!d.partial;
+        if (!d.partial || !d.nextPage) break;
+        page = d.nextPage;
+      }
+      const parts = [`Saved ${total.synced} order${total.synced === 1 ? '' : 's'} to the CRM`];
+      if (total.contactsLinked) parts.push(`${total.contactsLinked} linked to contacts`);
+      if (total.failed) parts.push(`${total.failed} failed`);
+      if (total.partial) parts.push('stopped early — press Sync Now again to continue');
+      setSyncNote({ text: parts.join(' · '), warn: !!(total.failed || total.partial) });
+    } catch (e: any) { setSyncNote({ text: `CRM save failed: ${e.message}`, warn: true }); }
+  };
+
+  // `syncing` stays true through the CRM save so a second click can't start an
+  // overlapping sync (duplicate-contact race); a failed page refresh skips the save.
+  const syncNow = async () => {
+    setSyncNote(null);
+    const ok = await syncOrders();
+    if (!ok) return;
+    setSyncing(true);
+    try { await persistOrders(); } finally { setSyncing(false); }
+  };
 
   const applyDateFilter = async () => {
     if (!dateFrom && !dateTo) return syncOrders();
@@ -235,7 +279,7 @@ export default function WooCommerce() {
     try {
       const d = await fetch('/api/woocommerce?action=test').then(r => r.json());
       if (d.success) { setConnStatus('connected'); setConnInfo(d.store); }
-      else { setConnStatus('failed'); setError(d.error || 'Connection failed'); }
+      else { setConnStatus('failed'); setError([d.error || 'Connection failed', d.hint].filter(Boolean).join(' — ')); }
     } catch (e: any) { setConnStatus('failed'); setError(e.message); }
   };
 
@@ -323,7 +367,7 @@ export default function WooCommerce() {
     const q = searchOrder.toLowerCase();
     const pq = productFilter.toLowerCase();
     let list = orders.filter(o => {
-      const matchSearch = !q || o.customerName.toLowerCase().includes(q) || o.orderNumber.includes(q) || o.customerEmail.toLowerCase().includes(q);
+      const matchSearch = !q || o.customerName.toLowerCase().includes(q) || String(o.orderNumber).includes(q) || o.customerEmail.toLowerCase().includes(q);
       const matchStatus = filterStatus === 'all' || o.status === filterStatus;
       const matchProduct = !pq || o.lineItems.some(i => i.name.toLowerCase().includes(pq));
       const d = o.dateCreated ? new Date(o.dateCreated) : null;
@@ -508,10 +552,11 @@ export default function WooCommerce() {
           <p className="text-gray-400 text-sm mt-1">
             {storeUrl || 'dirtyhanddesigns.com'} orders &amp; customers
             {lastSync && <span className="ml-2 text-gray-600">· Last sync {lastSync}</span>}
+            {syncNote && <span className={`ml-2 ${syncNote.warn ? 'text-amber-400' : 'text-green-400'}`}>· {syncNote.text}</span>}
           </p>
         </div>
         {configured === true && (
-          <button onClick={syncOrders} disabled={syncing} className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
+          <button onClick={syncNow} disabled={syncing} className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
             <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
             {syncing ? 'Syncing...' : 'Sync Now'}
           </button>
@@ -630,7 +675,7 @@ export default function WooCommerce() {
               <ShoppingCart className="w-16 h-16 text-gray-600 mx-auto mb-4" />
               <p className="text-gray-400 font-medium">No orders synced yet</p>
               <p className="text-gray-500 text-sm mt-1 mb-4">{configured === true ? 'Click Sync Now to load orders' : 'Configure credentials in Setup Guide first'}</p>
-              {configured === true && <button onClick={syncOrders} disabled={syncing} className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium disabled:opacity-50">{syncing ? 'Syncing...' : 'Sync Orders'}</button>}
+              {configured === true && <button onClick={syncNow} disabled={syncing} className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium disabled:opacity-50">{syncing ? 'Syncing...' : 'Sync Orders'}</button>}
             </div>
           ) : (
             <>
