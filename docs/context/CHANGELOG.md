@@ -2,6 +2,14 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-01 (later) — Pairing-code fix (branch `fix/whatsapp-pairing-code`)
+
+- **Bug:** "The provider did not return a pairing code." The reconnect dialog opens on the QR tab, which starts a connection attempt ("connecting"); asking for a code then reused that QR session and Evolution ignored the number. Now a code request on a "connecting" instance first restarts the saved instance (credentials/history kept), waits 3 s, then requests the code. QR requests and closed instances are never restarted.
+- The empty-code case now logs the provider's reply field names (never values) and the error text tells the user to check the number belongs to the phone being linked.
+- Root cause is inferred from Evolution's docs ("do not connect an instance already in connecting state"), not confirmed against the live server.
+
+---
+
 ## 2026-12-01 — WhatsApp reconnect from the CRM UI (branch `feat/whatsapp-reconnect`, not merged or deployed)
 
 - **Problem:** when the Evolution/Baileys session dropped, the red "WhatsApp disconnected" banner had no action. The only recovery was Settings → Disconnect (which deletes the instance) → Link WhatsApp (which creates a brand-new instance).
