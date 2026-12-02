@@ -7,21 +7,21 @@ vi.mock('../lib/supabase', () => ({ supabase: {} }));
 const session=vi.hoisted(()=>({token:'synthetic',role:'owner'}));
 vi.mock('../lib/auth', () => ({ getAccessToken:()=> session.token, authHeaders: () => session.token?({ Authorization: `Bearer ${session.token}` }):({}) }));
 import WhatsApp from './WhatsApp';
-let root: Root; let container: HTMLDivElement; let unavailable = false; let disconnected = false;
+let root: Root; let container: HTMLDivElement; let unavailable = false; let disconnected = false; let qrImage = 'AAAA';
 const chat = { id: '18760000000@s.whatsapp.net', name: 'Synthetic customer', lastMessage: 'Synthetic incoming', timestamp: '2026-10-21T12:00:00Z', unread: 0 };
 let sourceChats = [chat];
 const incomingId = '10000000-0000-4000-8000-000000000001';
 const outgoingId = '10000000-0000-4000-8000-000000000002';
 const flush = () => act(async () => { for (let i=0; i<12; i++) await Promise.resolve(); });
 beforeEach(async () => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; unavailable=false; disconnected=false; sourceChats=[chat];session.token='synthetic';session.role='owner';
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; unavailable=false; disconnected=false; qrImage='AAAA'; sourceChats=[chat];session.token='synthetic';session.role='owner';
   Object.defineProperty(document,'visibilityState',{ configurable:true,value:'visible' });
   HTMLElement.prototype.scrollIntoView=vi.fn();
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
     const action = new URL(url,'https://local.test').searchParams.get('action');
     const values: Record<string, any> = {
       status: {success:true, connected:!disconnected},
-      reconnect: JSON.parse(String(options?.body||'{}')).method==='code' ? {success:true,connected:false,method:'code',qrCode:null,pairingCode:'ABCD1234'} : {success:true,connected:false,method:'qr',qrCode:'data:image/png;base64,AAAA',pairingCode:null},
+      reconnect: JSON.parse(String(options?.body||'{}')).method==='code' ? {success:true,connected:false,method:'code',qrCode:null,pairingCode:'ABCD1234'} : {success:true,connected:false,method:'qr',qrCode:`data:image/png;base64,${qrImage}`,pairingCode:null},
       reconnectState: {success:true,connected:false,state:'connecting'}, webhookInfo: {success:true,configured:true},
       chatsFromDb: {success:true,chats:sourceChats}, getEvolutionConfig: {success:true,apiUrl:'https://provider.example'},
       inboxUnread: unavailable ? {success:false,error:'CRM unread tracking unavailable'} : {success:true,counts:[{chat_id:chat.id,unread_count:1300}]},
@@ -197,5 +197,16 @@ describe('WhatsApp reconnect',()=>{
   it('shows no reconnect prompt while WhatsApp is connected',async()=>{
     expect(container.textContent).not.toContain('WhatsApp disconnected');
     expect(reconnectButton()).toBeUndefined();
+  });
+  it('swaps in the newest QR code by itself instead of leaving an expired one on screen',async()=>{
+    vi.useFakeTimers({toFake:['setInterval','clearInterval']});
+    try{
+      await openDialog();
+      const img=()=>dialog()!.querySelector('img[alt="WhatsApp link QR code"]')?.getAttribute('src');
+      expect(img()).toBe('data:image/png;base64,AAAA');
+      qrImage='BBBB';
+      await act(async()=>{vi.advanceTimersByTime(8100);});await flush();
+      expect(img()).toBe('data:image/png;base64,BBBB');
+    }finally{vi.useRealTimers();}
   });
 });
