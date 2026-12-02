@@ -13,7 +13,7 @@ import { formatPairingCode, normalizePairingNumber } from '../lib/whatsapp/recon
 type Method = 'qr' | 'code';
 type Phase = 'idle' | 'loading' | 'ready' | 'connected' | 'error';
 
-const QR_REFRESH_SECONDS = 30; // provider QR codes go stale quickly
+const REFRESH_MS = 8000; // Evolution rotates the QR / pairing code about every 45s; always show the newest
 const POLL_MS = 3000;
 const MAX_WAIT_MS = 5 * 60 * 1000; // stop retrying after 5 minutes instead of looping forever
 
@@ -43,12 +43,12 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [needsLink, setNeedsLink] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(QR_REFRESH_SECONDS);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0); // ignore responses from superseded requests
   const startedAt = useRef(Date.now());
   const pollBusy = useRef(false);
+  const phoneDigitsRef = useRef<string | null>(null);
   const onConnectedRef = useRef(onConnected);
   onConnectedRef.current = onConnected;
 
@@ -69,17 +69,20 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
       if (mine !== seq.current) return;
       if (data?.success && data.connected) { markConnected(); return; }
       if (data?.success) {
-        if (m === 'qr') { setQrCode(data.qrCode || null); setSecondsLeft(QR_REFRESH_SECONDS); }
+        if (m === 'qr') setQrCode(data.qrCode || null);
         else setPairingCode(data.pairingCode || null);
         if (!opts.silent) startedAt.current = Date.now();
         setPhase('ready');
         return;
       }
+      // A failed background refresh keeps the code that is already on screen.
+      if (opts.silent && !data?.needsLink) return;
       setNeedsLink(!!data?.needsLink);
       setError(typeof data?.error === 'string' ? data.error : 'Could not reach WhatsApp. Try again.');
       setPhase('error');
     } catch {
       if (mine !== seq.current) return;
+      if (opts.silent) return;
       setError('Could not reach the CRM server. Check your connection and try again.');
       setPhase('error');
     }
@@ -115,17 +118,17 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
     return () => clearInterval(id);
   }, [phase, markConnected]);
 
-  // Visible countdown + automatic QR refresh.
+  // Keep the newest QR / pairing code on screen: Evolution replaces them every ~45s, and a code
+  // typed from an older screen is rejected by WhatsApp ("incorrect" / "expired").
+  const hasCode = method === 'qr' ? !!qrCode : !!pairingCode;
   useEffect(() => {
-    if (phase !== 'ready' || method !== 'qr') return;
-    const id = setInterval(() => setSecondsLeft(s => s - 1), 1000);
+    if (phase !== 'ready' || !hasCode) return;
+    const id = setInterval(() => {
+      if (method === 'qr') void request('qr', { silent: true });
+      else if (phoneDigitsRef.current) void request('code', { silent: true, phoneDigits: phoneDigitsRef.current });
+    }, REFRESH_MS);
     return () => clearInterval(id);
-  }, [phase, method]);
-  useEffect(() => {
-    if (phase !== 'ready' || method !== 'qr' || secondsLeft > 0) return;
-    setSecondsLeft(QR_REFRESH_SECONDS);
-    void request('qr', { silent: true });
-  }, [secondsLeft, phase, method, request]);
+  }, [phase, hasCode, method, request]);
 
   // Focus management: move focus in, trap Tab, hand focus back to the opener on close.
   useEffect(() => {
@@ -158,6 +161,7 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
   };
 
   const phoneDigits = normalizePairingNumber(phone);
+  phoneDigitsRef.current = phoneDigits;
   const getCode = () => { if (phoneDigits) void request('code', { phoneDigits }); };
   const busy = phase === 'loading';
 
@@ -219,7 +223,7 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
                   : <span className="px-4 text-center text-sm text-gray-500">No QR code available</span>}
             </div>
             {phase === 'ready' && qrCode && (
-              <p className="text-center text-xs text-gray-400">New code in {Math.max(secondsLeft, 0)}s — scan whichever is on screen.</p>
+              <p className="text-center text-xs text-gray-400">This code refreshes by itself — scan the one on screen right now.</p>
             )}
             <p className="text-xs text-gray-500">Scanning from the same phone? Switch to <strong>Use a code</strong>.</p>
           </div>
@@ -251,7 +255,7 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
               <div className="rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-center">
                 <p className="text-xs text-green-300">Type this code into WhatsApp</p>
                 <p className="mt-1 select-all font-mono text-3xl font-bold tracking-widest text-white" aria-label={`Pairing code ${pairingCode.split('').join(' ')}`}>{formatPairingCode(pairingCode)}</p>
-                <p className="mt-2 text-xs text-gray-400">Codes expire quickly. If WhatsApp rejects it, get a new one.</p>
+                <p className="mt-2 text-xs text-gray-400">This code changes about every 45 seconds and updates here by itself. Type the one on screen right now; if WhatsApp rejects it, check this screen for the new one.</p>
               </div>
             )}
             <button type="button" className={primaryBtn} onClick={getCode} disabled={!phoneDigits || busy}>

@@ -1654,7 +1654,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
 
-        const providerCall = (method: 'GET' | 'PUT', path: string) => fetch(new URL(path, EVOLUTION_API_URL).toString(), {
+        const providerCall = (method: 'GET' | 'PUT' | 'DELETE', path: string) => fetch(new URL(path, EVOLUTION_API_URL).toString(), {
           method,
           headers: { apikey: EVOLUTION_API_KEY },
           redirect: 'error',
@@ -1678,30 +1678,56 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
           const connectPath = `/instance/connect/${encodeURIComponent(savedInstance)}${pairingNumber ? `?number=${pairingNumber}` : ''}`;
 
-          // A pairing code can only be issued for a fresh connection attempt. The dialog opens on the QR
-          // tab, which already put the instance into "connecting"; Evolution then just replays that QR
-          // session and ignores `number`. Restart the saved instance (credentials and history are kept)
-          // so the code request starts a new attempt.
-          if (reconnectMethod === 'code' && reconnectStateValue === 'connecting') {
-            try {
-              await providerCall('PUT', `/instance/restart/${encodeURIComponent(savedInstance)}`);
-              await new Promise(resolve => setTimeout(resolve, 3000));
-            } catch {
-              // best effort: still try to get a code below
-            }
-          }
+          const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, process.env.VITEST ? 1 : ms));
+          // `connect` on an instance that is already "connecting" just replays the session in progress.
+          const fetchConnect = async () => {
+            const r = await providerGet(connectPath);
+            if (!r.ok) return null;
+            const body = await r.json();
+            return { body, ...readConnectPayload(body) };
+          };
 
-          const connectRes = await providerGet(connectPath);
-          if (!connectRes.ok) {
+          let connectData = await fetchConnect();
+          if (!connectData) {
             return res.status(502).json({ success: false, error: 'WhatsApp provider is unavailable.' });
           }
-          const connectData = await connectRes.json();
+
+          // A pairing code can only be issued by a connection attempt that was started WITH the phone
+          // number. After a server restart (or the QR tab) Evolution is already in a QR session without
+          // one: it replays that QR with pairingCode null and ignores our number. An unlinked instance is
+          // the only one that shows a QR, so it is safe to end that session (this removes only the unused
+          // session credentials, not the instance, chats or webhook) and start again with the number.
+          if (reconnectMethod === 'code' && !connectData.pairingCode && connectData.qrCode && reconnectStateValue === 'connecting') {
+            try {
+              await providerCall('DELETE', `/instance/logout/${encodeURIComponent(savedInstance)}`);
+            } catch {
+              // best effort: the state check below decides whether we can continue
+            }
+            for (let i = 0; i < 6; i++) {
+              await pause(1000);
+              try {
+                const s2 = await providerGet(`/instance/connectionState/${encodeURIComponent(savedInstance)}`);
+                if (s2.ok && readConnectionState(await s2.json()) !== 'connecting') break;
+              } catch { /* retry */ }
+            }
+            const fresh = await fetchConnect();
+            if (fresh) connectData = fresh;
+          }
+
+          // Evolution issues the code / QR a moment after the connection starts; replay a few times to catch it.
+          for (let i = 0; (reconnectMethod === 'code' ? !connectData.pairingCode : !connectData.qrCode) && i < 5; i++) {
+            await pause(2000);
+            const again = await fetchConnect();
+            if (again) connectData = again;
+          }
+
           // Only the QR image / pairing code are forwarded; the rest of the provider payload is dropped.
-          const { qrCode, pairingCode } = readConnectPayload(connectData);
+          const { qrCode, pairingCode } = connectData;
+          const connectBody = connectData.body;
 
           if (reconnectMethod === 'code' && !pairingCode) {
             // Field NAMES only (no values) so a repeat failure can be diagnosed from the logs.
-            console.error('WhatsApp pairing code missing', { state: reconnectStateValue, fields: Object.keys(connectData && typeof connectData === 'object' ? connectData : {}).slice(0, 12) });
+            console.error('WhatsApp pairing code missing', { state: reconnectStateValue, fields: Object.keys(connectBody && typeof connectBody === 'object' ? connectBody : {}).slice(0, 12), hadQr: !!qrCode });
             return res.status(502).json({ success: false, error: 'The provider did not return a pairing code. Check that the number is the WhatsApp number of the phone you are linking, then try again, or use the QR code.' });
           }
           if (reconnectMethod === 'qr' && !qrCode) {

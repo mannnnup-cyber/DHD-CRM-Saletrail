@@ -2,6 +2,16 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-02 — Reconnect: pairing code from a QR session, always-fresh QR/code (branch `fix/whatsapp-reconnect-session`)
+
+- **Evidence (Render logs for the Evolution service, v2.3.7):** an unlinked instance restarts itself in QR mode (`pairingCode: null`, a new QR about every 45 s, counter to 30, then "QR code limit reached"). `/instance/connect?number=` on an instance that is already "connecting" only replays that QR session and ignores the number, so no pairing code came back. The previous restart step could not carry the number and did not help. Replaying `connect` does not advance the QR counter, so frequent refreshes are safe.
+- **Fix (api/whatsapp.ts, `reconnect` with `method:'code'`):** if the instance is "connecting" and shows a QR but no pairing code (so it is unlinked), end that session with `DELETE /instance/logout/{saved instance}` (removes only the unused session credentials; instance, chats and webhook stay), wait for it to leave "connecting", then request the code with the number and replay a few times to catch the code Evolution issues a moment later. Never done for QR requests, open instances, or sessions that show no QR. The restart call was removed.
+- **Fix (dialog):** QR and pairing code refresh every 8 s so the newest one is always on screen (Evolution replaces them every ~45 s, and a code typed from an older screen is rejected by WhatsApp as incorrect/expired). The 30 s countdown was removed. A failed background refresh keeps the code on screen.
+- **Tests:** replaced the restart tests with logout-sequence tests (ends an unlinked QR session, keeps a session that already has a code, waits for a late code, never ends a session for QR/open/no-QR) and a UI test for the automatic QR swap.
+- **Still unverified on the live phone:** that WhatsApp accepts the code end to end. Run the code tab with the business number and watch the Evolution logs for a non-null `pairingCode`.
+
+---
+
 ## 2026-12-01 (later) — Pairing-code fix (branch `fix/whatsapp-pairing-code`)
 
 - **Bug:** "The provider did not return a pairing code." The reconnect dialog opens on the QR tab, which starts a connection attempt ("connecting"); asking for a code then reused that QR session and Evolution ignored the number. Now a code request on a "connecting" instance first restarts the saved instance (credentials/history kept), waits 3 s, then requests the code. QR requests and closed instances are never restarted.
