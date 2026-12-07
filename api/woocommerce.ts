@@ -1,11 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { createClient } from '@supabase/supabase-js';
+import { settingsOwner } from '../src/lib/settings/server.js';
 import { classifyWooFailure, normalizeStoreUrl } from '../src/lib/woocommerce/orders.js';
 import { syncWooOrders } from '../src/lib/woocommerce/persist.js';
-
-const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
-const _key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-const supabase = _url && _key ? createClient(_url, _key) : null;
 
 // Credentials come from env vars only — never from query params
 const WC_API_BASE = normalizeStoreUrl(process.env.WC_STORE_URL);
@@ -83,10 +79,16 @@ const stageMap: Record<string, string> = {
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  if (req.method === 'OPTIONS') return res.status(200).end();
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  const methods: Record<string, string> = { configured: 'GET', test: 'GET', orders: 'GET', customers: 'GET', products: 'GET', syncOrders: 'POST' };
+  const action = req.query.action;
+  if (typeof action !== 'string' || !Object.prototype.hasOwnProperty.call(methods, action)) return res.status(400).json({ success: false, error: 'Unknown WooCommerce action.' });
+  if (req.method !== methods[action]) return res.status(405).json({ success: false, error: `${methods[action]} required.` });
+  const actor = await settingsOwner(req, res);
+  if (!actor) return;
+  const supabase = actor.admin;
 
   // Return config status so frontend knows if env vars are set
   if (req.query.action === 'configured') {
@@ -103,8 +105,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       error: 'WooCommerce credentials not configured. Add WC_STORE_URL, WC_CONSUMER_KEY, WC_CONSUMER_SECRET to Vercel environment variables.'
     });
   }
-
-  const action = req.query.action as string;
 
   try {
     switch (action) {
@@ -296,7 +296,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.error('WooCommerce API error:', timedOut ? 'request timed out' : err?.code || err?.name || 'error');
     return res.status(timedOut ? 504 : 500).json({
       success: false,
-      // Generic on purpose: this endpoint is unauthenticated, and library error
+      // Generic on purpose: library error
       // messages can embed the request URL (which may carry credentials).
       error: timedOut ? 'The store did not respond in time' : 'Internal server error',
       hint: timedOut ? 'The store may be slow or unreachable from Vercel. Try again shortly.' : undefined,
