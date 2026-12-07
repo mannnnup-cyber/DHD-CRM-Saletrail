@@ -1,5 +1,9 @@
 # Task Board — FollOps
 
+## WooCommerce webhook/auth repair — 2026-12-06
+
+Review: strict non-writing WooCommerce setup ping, raw HMAC, fresh owner/manager API access and authenticated UI implemented locally. Full642 tests, TypeScript and build PASS; independent review tracked in `docs/WOOCOMMERCE-WEBHOOK-AUTH-REPAIR.md`. Not pushed or deployed. Hosting Cloudflare403 remains externally blocked; real order sync requires automation/backfill approval. No hosted data or settings changed.
+
 ## Label read recovery — 2026-11-25
 
 IMPLEMENTED / LOCALLY VALIDATED: mobile selected-chat label access,

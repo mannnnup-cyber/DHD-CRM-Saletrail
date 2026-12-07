@@ -7,7 +7,7 @@ import {
   Mail, Phone, SortDesc, FileDown, Star
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { supabase } from '../lib/supabase';
+import { authHeaders } from '../lib/auth';
 
 interface WCOrder {
   id: string; orderId: number; orderNumber: string; status: string;
@@ -60,6 +60,17 @@ const openInWhatsApp = (phone: string, name: string) => {
 };
 
 export default function WooCommerce() {
+  const { user } = useApp();
+  useEffect(() => {
+    for (const key of ['wc_orders', 'wc_last_sync', 'wc_imported_orders', 'wc_imported_customers']) localStorage.removeItem(key);
+  }, []);
+  if (!user || !['owner', 'manager'].includes(user.role)) {
+    return <div role="alert" className="p-6">WooCommerce requires an active owner or manager.</div>;
+  }
+  return <WooCommerceWorkspace key={`${user.id}:${user.role}`} />;
+}
+
+function WooCommerceWorkspace() {
   const { addDeal, addLead } = useApp();
 
   const [configured, setConfigured]     = useState<boolean | null>(null);
@@ -68,6 +79,18 @@ export default function WooCommerce() {
   const [connInfo, setConnInfo]         = useState<any>(null);
   const [activeTab, setActiveTab]       = useState<'orders' | 'customers' | 'mapping' | 'setup'>('orders');
   const [error, setError]               = useState('');
+  const [accessDenied, setAccessDenied] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const wooFetch = useCallback(async (url: string, options?: RequestInit) => {
+    const response = await fetch(url, { ...options, headers: { ...authHeaders(), ...options?.headers } });
+    if (!alive.current) throw new Error('Request cancelled.');
+    if (response.status === 401 || response.status === 403) {
+      setAccessDenied(true);
+      throw new Error('WooCommerce requires an active owner or manager.');
+    }
+    return response;
+  }, []);
 
   // Orders
   const [orders, setOrders]             = useState<WCOrder[]>([]);
@@ -105,6 +128,11 @@ export default function WooCommerce() {
   const [searchC, setSearchC]           = useState('');
   const [customerView, setCustomerView] = useState<'orders' | 'registered'>('orders');
   const [selectedCustomer, setSelectedCustomer] = useState<OrdersCustomer | null>(null);
+  useEffect(() => {
+    if (!accessDenied) return;
+    setOrders([]); setCustomers([]); setSelectedCustomer(null); setExpandedOrder(null);
+    setTotalOrders(0); setTotalCustomers(0); setConnInfo(null); setStoreUrl(''); setConfigured(false);
+  }, [accessDenied]);
 
   // Toast
   const [newOrderToast, setNewOrderToast] = useState<{ orderNumber: string; customerName: string } | null>(null);
@@ -121,36 +149,10 @@ export default function WooCommerce() {
 
   // Init
   useEffect(() => {
-    fetch('/api/woocommerce?action=configured').then(r => r.json())
+    wooFetch('/api/woocommerce?action=configured').then(r => r.json())
       .then(d => { setConfigured(d.configured); if (d.storeUrl) setStoreUrl(d.storeUrl); })
       .catch(() => setConfigured(false));
-    const sv = localStorage.getItem('wc_last_sync'); if (sv) setLastSync(sv);
-    const so = localStorage.getItem('wc_orders'); if (so) setOrders(JSON.parse(so));
-    const si = localStorage.getItem('wc_imported_orders'); if (si) setImportedOrders(new Set(JSON.parse(si)));
-    const sc = localStorage.getItem('wc_imported_customers'); if (sc) setImportedC(new Set(JSON.parse(sc)));
-  }, []);
-
-  // Real-time new orders
-  useEffect(() => {
-    if (!supabase || typeof supabase.channel !== 'function') return;
-    const ch = supabase.channel('wc_orders_rt')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'woocommerce_orders' }, (payload: any) => {
-        const row = payload.new;
-        showToast(row.order_number, row.customer_name);
-        const mapped: WCOrder = {
-          id: `wc_${row.wc_order_id}`, orderId: row.wc_order_id, orderNumber: row.order_number,
-          status: row.status, pipelineStage: row.pipeline_stage || 'New Lead',
-          customerName: row.customer_name || '', customerEmail: row.customer_email || '',
-          customerPhone: row.customer_phone || '', company: row.company || '',
-          address: row.address || '', total: row.total || 0, currency: row.currency || 'JMD',
-          lineItems: (() => { try { return JSON.parse(row.line_items || '[]'); } catch { return []; } })(),
-          dateCreated: row.date_created, paymentMethod: row.payment_method || '', notes: row.customer_note || '',
-        };
-        setOrders(prev => prev.find(o => o.id === mapped.id) ? prev : [mapped, ...prev]);
-        setTotalOrders(prev => prev + 1);
-      }).subscribe();
-    return () => { supabase.removeChannel(ch); };
-  }, []);
+  }, [wooFetch]);
 
   // ── API helpers ───────────────────────────────────────────────────────────
   const buildUrl = (page: number, from = '', to = '') => {
@@ -165,13 +167,11 @@ export default function WooCommerce() {
     setSyncing(true); setError('');
     let ok = false;
     try {
-      const d = await fetch(buildUrl(1)).then(r => r.json());
+      const d = await wooFetch(buildUrl(1)).then(r => r.json());
       if (d.success) {
         setOrders(d.orders); setTotalOrders(d.total || d.orders.length);
         setTotalPages(d.pages || 1); setCurrentPage(1);
         const t = new Date().toLocaleString(); setLastSync(t);
-        localStorage.setItem('wc_orders', JSON.stringify(d.orders));
-        localStorage.setItem('wc_last_sync', t);
         ok = true;
       } else setError([d.error || 'Failed to sync', d.hint].filter(Boolean).join(' — '));
     } catch (e: any) { setError(e.message); }
@@ -189,7 +189,7 @@ export default function WooCommerce() {
     try {
       let page = 1;
       for (let call = 0; call < 5; call++) {
-        const d = await fetch(`/api/woocommerce?action=syncOrders&per_page=50&page=${page}`).then(r => r.json());
+        const d = await wooFetch(`/api/woocommerce?action=syncOrders&per_page=50&page=${page}`, { method: 'POST' }).then(r => r.json());
         if (!d.success) {
           const why = [d.error, d.hint].filter(Boolean).join(' — ') || 'unknown error';
           setSyncNote({ text: `CRM save failed${total.synced ? ` after ${total.synced} orders` : ''}: ${why}`, warn: true });
@@ -222,7 +222,7 @@ export default function WooCommerce() {
     if (!dateFrom && !dateTo) return syncOrders();
     setSyncing(true); setError('');
     try {
-      const d = await fetch(buildUrl(1, dateFrom, dateTo)).then(r => r.json());
+      const d = await wooFetch(buildUrl(1, dateFrom, dateTo)).then(r => r.json());
       if (d.success) { setOrders(d.orders); setTotalOrders(d.total || d.orders.length); setTotalPages(d.pages || 1); setCurrentPage(1); }
       else setError(d.error || 'Failed');
     } catch (e: any) { setError(e.message); }
@@ -234,7 +234,7 @@ export default function WooCommerce() {
     setLoadingMore(true);
     try {
       const np = currentPage + 1;
-      const d = await fetch(buildUrl(np, dateFrom, dateTo)).then(r => r.json());
+      const d = await wooFetch(buildUrl(np, dateFrom, dateTo)).then(r => r.json());
       if (d.success) {
         setOrders(prev => { const ids = new Set(prev.map(o => o.id)); return [...prev, ...d.orders.filter((o: WCOrder) => !ids.has(o.id))]; });
         setCurrentPage(np);
@@ -246,7 +246,7 @@ export default function WooCommerce() {
   const syncCustomers = useCallback(async () => {
     setSyncingC(true); setError('');
     try {
-      const d = await fetch('/api/woocommerce?action=customers&per_page=100&page=1').then(r => r.json());
+      const d = await wooFetch('/api/woocommerce?action=customers&per_page=100&page=1').then(r => r.json());
       if (d.success) { setCustomers(d.customers); setTotalCustomers(d.total || d.customers.length); setCustomerPages(d.pages || 1); setCustomerPage(1); }
       else setError(d.error || 'Failed');
     } catch (e: any) { setError(e.message); }
@@ -258,7 +258,7 @@ export default function WooCommerce() {
     setLoadingMoreC(true);
     try {
       const np = customerPage + 1;
-      const d = await fetch(`/api/woocommerce?action=customers&per_page=100&page=${np}`).then(r => r.json());
+      const d = await wooFetch(`/api/woocommerce?action=customers&per_page=100&page=${np}`).then(r => r.json());
       if (d.success) {
         setCustomers(prev => { const ids = new Set(prev.map(c => c.id)); return [...prev, ...d.customers.filter((c: WCCustomer) => !ids.has(c.id))]; });
         setCustomerPage(np);
@@ -277,7 +277,7 @@ export default function WooCommerce() {
   const testConnection = async () => {
     setConnStatus('testing'); setError('');
     try {
-      const d = await fetch('/api/woocommerce?action=test').then(r => r.json());
+      const d = await wooFetch('/api/woocommerce?action=test').then(r => r.json());
       if (d.success) { setConnStatus('connected'); setConnInfo(d.store); }
       else { setConnStatus('failed'); setError([d.error || 'Connection failed', d.hint].filter(Boolean).join(' — ')); }
     } catch (e: any) { setConnStatus('failed'); setError(e.message); }
@@ -294,7 +294,7 @@ export default function WooCommerce() {
         notes: [order.notes, `WooCommerce #${order.orderNumber}`, order.paymentMethod ? `Payment: ${order.paymentMethod}` : '', order.lineItems.map(i => `${i.name} ×${i.quantity}`).join(', ')].filter(Boolean).join('\n'),
         source: 'WooCommerce'
       } as any);
-      setImportedOrders(prev => { const n = new Set([...prev, order.id]); importedRef.current = n; localStorage.setItem('wc_imported_orders', JSON.stringify([...n])); return n; });
+      setImportedOrders(prev => { const n = new Set([...prev, order.id]); importedRef.current = n; return n; });
     } catch (e: any) { setError('Import failed: ' + e.message); }
     setImportingOrder(null);
   };
@@ -312,7 +312,7 @@ export default function WooCommerce() {
     setImportingC(c.id);
     try {
       await addLead({ name: c.name, email: c.email, phone: c.phone, company: c.company, source: 'WooCommerce', status: 'new', notes: `WC customer — ${c.ordersCount} orders, ${fmt(c.totalSpent)} total spent` } as any);
-      const n = new Set([...importedC, c.id]); setImportedC(n); localStorage.setItem('wc_imported_customers', JSON.stringify([...n]));
+      const n = new Set([...importedC, c.id]); setImportedC(n);
     } catch (e: any) { setError('Import failed: ' + e.message); }
     setImportingC(null);
   };
@@ -420,6 +420,8 @@ export default function WooCommerce() {
   const filteredRC = customers.filter(c => { const q = searchC.toLowerCase(); return !q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q) || c.phone.includes(q); });
 
   // ── Render ────────────────────────────────────────────────────────────────
+  if (accessDenied) return <div role="alert" className="p-6">WooCommerce requires an active owner or manager.</div>;
+
   return (
     <div className="space-y-6">
 

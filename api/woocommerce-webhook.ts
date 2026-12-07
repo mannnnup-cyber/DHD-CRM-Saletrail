@@ -35,18 +35,27 @@ async function readRawBody(req: VercelRequest): Promise<string | null> {
     if (size > MAX_BODY_BYTES) return null;
     chunks.push(buf);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  const bytes = Buffer.concat(chunks);
+  const decoded = bytes.toString('utf8');
+  // Reject malformed UTF-8 rather than authenticate replacement characters.
+  if (!Buffer.from(decoded, 'utf8').equals(bytes)) throw new Error('Invalid UTF-8');
+  return decoded;
 }
 
-/** JSON order payloads, or the urlencoded `webhook_id=N` ping WooCommerce sends on save. */
+/** WooCommerce's setup ping is unsigned and must never reach order persistence. */
+function isSetupPing(raw: string, headers: VercelRequest['headers']): boolean {
+  return /^application\/x-www-form-urlencoded(?:;\s*charset=utf-8)?$/i.test(String(headers['content-type'] || ''))
+    && /^webhook_id=[1-9]\d{0,19}$/.test(raw)
+    && !Object.keys(headers).some(key => key.toLowerCase().startsWith('x-wc-webhook-') && key.toLowerCase() !== 'x-wc-webhook-signature');
+}
+
+/** Parse only after authentication, or after recognizing the non-writing setup ping. */
 function parsePayload(raw: string): any {
   const text = raw.trim();
   if (!text) return undefined;
   try {
     return JSON.parse(text);
   } catch {
-    const params = new URLSearchParams(text);
-    if (params.has('webhook_id')) return { webhook_id: params.get('webhook_id') };
     return undefined;
   }
 }
@@ -58,11 +67,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // Fail-closed HMAC verification (SECURITY.md Step 13):
-  //  - secret configured  -> signature header is REQUIRED and must verify
+  //  - real deliveries require a valid signature; only the exact setup ping is unsigned
   //  - secret unconfigured -> 503, do NOT silently accept unauthenticated writes.
   if (!WC_WEBHOOK_SECRET) {
-    // No active webhook exists today (TASK_BOARD: only a disabled Make.com one),
-    // so refusing all deliveries until the secret is set cannot break production.
     return res.status(503).json({ error: 'Webhook not configured' });
   }
 
@@ -71,21 +78,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (Number(req.headers['content-length'] || 0) > MAX_BODY_BYTES) {
     return res.status(413).json({ error: 'Payload too large' });
   }
-  let rawBody = await readRawBody(req);
+  let rawBody: string | null;
+  try { rawBody = await readRawBody(req); }
+  catch { return res.status(400).json({ error: 'Invalid request body' }); }
   if (rawBody === null) return res.status(413).json({ error: 'Payload too large' });
 
-  // If the platform already consumed the stream (body parsing not disabled),
-  // fall back to the parsed body; verifyWooSignature still tries the canonical form.
-  const preParsed = (req as any).body;
-  if (rawBody === '' && preParsed !== undefined && preParsed !== null) {
-    rawBody = typeof preParsed === 'string' ? preParsed : JSON.stringify(preParsed);
-  }
-
-  const payload = parsePayload(rawBody);
+  const setupPing = isSetupPing(rawBody, req.headers);
+  const signature = req.headers['x-wc-webhook-signature'];
+  if (signature === undefined && setupPing) return res.status(200).json({ ok: true, ping: true });
   const ok = verifyWooSignature({
     rawBody,
-    parsedBody: payload ?? preParsed,
-    signature: req.headers['x-wc-webhook-signature'],
+    // This endpoint captures the raw stream; never authenticate reserialized JSON.
+    parsedBody: undefined,
+    signature,
     secret: WC_WEBHOOK_SECRET,
   });
   if (!ok) {
@@ -93,11 +98,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: 'Invalid signature' });
   }
 
-  // Save-time ping (signed, no order): acknowledge so WooCommerce marks the
-  // delivery URL healthy instead of counting a failure toward auto-disable.
-  if (payload && payload.webhook_id !== undefined && payload.id === undefined) {
+  if (setupPing) {
     return res.status(200).json({ ok: true, ping: true });
   }
+  const payload = parsePayload(rawBody);
 
   const topic = (req.headers['x-wc-webhook-topic'] as string) || '';
   const order = payload;
