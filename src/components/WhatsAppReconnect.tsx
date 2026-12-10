@@ -11,7 +11,7 @@ import { formatPairingCode, normalizePairingNumber } from '../lib/whatsapp/recon
  */
 
 type Method = 'qr' | 'code';
-type Phase = 'idle' | 'loading' | 'ready' | 'connected' | 'error';
+type Phase = 'confirm' | 'idle' | 'loading' | 'ready' | 'connected' | 'error';
 
 const REFRESH_MS = 8000; // Evolution rotates the QR / pairing code about every 45s; always show the newest
 const POLL_MS = 3000;
@@ -21,6 +21,11 @@ interface Props {
   onClose: () => void;
   /** Called once when the provider reports the instance is connected again. */
   onConnected: () => void;
+  /**
+   * The phone shows as connected but no messages arrive (a stale session). Asks for confirmation, then
+   * ends that session so a fresh QR / pairing code can be issued. Chats and settings are not changed.
+   */
+  relink?: boolean;
 }
 
 /** Same-origin POST to the reconnect endpoints with the current user's auth. */
@@ -35,9 +40,9 @@ const reconnectFetch = (action: 'reconnect' | 'reconnectState', body?: unknown) 
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
-export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
+export default function WhatsAppReconnect({ onClose, onConnected, relink = false }: Props) {
   const [method, setMethod] = useState<Method>('qr');
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setPhase] = useState<Phase>(relink ? 'confirm' : 'idle');
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
@@ -48,6 +53,7 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
   const seq = useRef(0); // ignore responses from superseded requests
   const startedAt = useRef(Date.now());
   const pollBusy = useRef(false);
+  const relinkPending = useRef(false); // true until the stale session has been ended and a code issued
   const phoneDigitsRef = useRef<string | null>(null);
   const onConnectedRef = useRef(onConnected);
   onConnectedRef.current = onConnected;
@@ -60,15 +66,20 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
   }, []);
 
   /** silent = background QR refresh: keep showing the current code instead of a spinner. */
-  const request = useCallback(async (m: Method, opts: { silent?: boolean; phoneDigits?: string } = {}) => {
+  const request = useCallback(async (m: Method, opts: { silent?: boolean; phoneDigits?: string; relink?: boolean } = {}) => {
     const mine = ++seq.current;
+    if (opts.relink) relinkPending.current = true;
     if (!opts.silent) { setPhase('loading'); setError(null); setNeedsLink(false); }
     try {
-      const r = await reconnectFetch('reconnect', m === 'code' ? { method: 'code', phone: opts.phoneDigits } : { method: 'qr' });
+      const r = await reconnectFetch('reconnect', {
+        ...(m === 'code' ? { method: 'code', phone: opts.phoneDigits } : { method: 'qr' }),
+        ...(opts.relink ? { relink: true } : {}),
+      });
       const data = await r.json().catch(() => ({}));
       if (mine !== seq.current) return;
       if (data?.success && data.connected) { markConnected(); return; }
       if (data?.success) {
+        relinkPending.current = false;
         if (m === 'qr') setQrCode(data.qrCode || null);
         else setPairingCode(data.pairingCode || null);
         if (!opts.silent) startedAt.current = Date.now();
@@ -90,9 +101,9 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
 
   // Start with a QR code straight away — the common case.
   useEffect(() => {
-    void request('qr');
+    if (!relink) void request('qr');
     return () => { seq.current += 1; };
-  }, [request]);
+  }, [request, relink]);
 
   // While a code is on screen, ask the provider every few seconds whether the phone has linked.
   useEffect(() => {
@@ -183,7 +194,7 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 id="wa-reconnect-title" className="text-lg font-bold text-white">Reconnect WhatsApp</h2>
+            <h2 id="wa-reconnect-title" className="text-lg font-bold text-white">{relink ? 'Re-link WhatsApp' : 'Reconnect WhatsApp'}</h2>
             <p className="mt-1 text-sm text-gray-400">Re-link the business phone. Your chats, labels and settings are not changed.</p>
           </div>
           <button type="button" aria-label="Close reconnect dialog" onClick={onClose} className="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-green-400">
@@ -191,7 +202,19 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
           </button>
         </div>
 
-        {phase !== 'connected' && (
+        {phase === 'confirm' && (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+              <p className="font-semibold">Re-link the business phone?</p>
+              <p className="mt-1">WhatsApp looks connected but is not passing messages on. This ends the stale link, then you scan a QR code (or use a code) on the business phone straight away. Chats, history and settings are kept. Messages sent while it is unlinked are not received.</p>
+            </div>
+            <button type="button" className={primaryBtn} onClick={() => { startedAt.current = Date.now(); void request('qr', { relink: true }); }}>
+              <RefreshCw className="h-4 w-4" /> Re-link now
+            </button>
+          </div>
+        )}
+
+        {phase !== 'connected' && phase !== 'confirm' && (
           <div role="tablist" aria-label="Reconnect method" className="flex gap-2">
             <button type="button" role="tab" aria-selected={method === 'qr'} className={tabClass(method === 'qr')} onClick={() => selectMethod('qr')}>Scan QR code</button>
             <button type="button" role="tab" aria-selected={method === 'code'} className={tabClass(method === 'code')} onClick={() => selectMethod('code')}>Use a code</button>
@@ -209,7 +232,7 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
           </div>
         )}
 
-        {phase !== 'connected' && method === 'qr' && (
+        {phase !== 'connected' && phase !== 'confirm' && method === 'qr' && (
           <div className="space-y-3">
             <ol className="list-decimal space-y-1 pl-5 text-sm text-gray-300">
               <li>On the business phone open WhatsApp → <strong>Linked devices</strong>.</li>
@@ -229,7 +252,7 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
           </div>
         )}
 
-        {phase !== 'connected' && method === 'code' && (
+        {phase !== 'connected' && phase !== 'confirm' && method === 'code' && (
           <div className="space-y-3">
             <ol className="list-decimal space-y-1 pl-5 text-sm text-gray-300">
               <li>Enter the business WhatsApp number and get a code.</li>
@@ -275,7 +298,7 @@ export default function WhatsAppReconnect({ onClose, onConnected }: Props) {
           <div role="alert" className="space-y-3 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">
             <p className="flex items-start gap-2"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> <span>{error}</span></p>
             {!needsLink && (
-              <button type="button" className={secondaryBtn} onClick={() => (method === 'code' ? (phoneDigits ? getCode() : undefined) : void request('qr'))}>
+              <button type="button" className={secondaryBtn} onClick={() => (method === 'code' ? (phoneDigits ? getCode() : undefined) : void request('qr', { relink: relinkPending.current }))}>
                 <RefreshCw className="h-4 w-4" /> Try again
               </button>
             )}

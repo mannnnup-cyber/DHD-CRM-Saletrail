@@ -2,6 +2,15 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-10 — Re-link phone for a connected-but-silent WhatsApp session (branch `feat/whatsapp-relink`)
+
+- **Evidence:** Evolution reported `open` and the CRM webhook was healthy (Supabase inserts returned 201), but no `messages.upsert` events arrived for hours (newest stored message stuck on Dec 9). Redeploying Evolution reconnected it but replayed only a few old messages, so the session was stale. The old amber button only re-registered the webhook, and Reconnect just closed because the state was `open`.
+- **api/whatsapp.ts (`reconnect`):** new optional `relink:true`. Only when the provider says `open` it ends the session (`DELETE /instance/logout/{saved instance}`, credentials only; instance, chats, history and webhook stay), waits until the state leaves `open`, then returns a fresh QR or pairing code as before. If the session cannot be ended it returns a generic 502 and never requests a QR. `reconnectState` ignores the flag. Same owner/manager gate; the instance name still comes from saved settings.
+- **UI:** the "No messages received" banner gets **Re-link phone** (owner/manager; reps are told to ask one). It opens the dialog on a confirmation step; `relink:true` is sent once, on the first request, never on the 8 s refresh. The old webhook button is now labelled **Refresh webhook**.
+- **Tests:** server tests (no logout without the flag, QR and code after relink, generic failure, `reconnectState` ignores it) and UI tests (confirm first, flag sent once, reps cannot see it). Not run locally (dependencies unavailable here); CI runs them.
+
+---
+
 ## 2026-12-02 — Reconnect: pairing code from a QR session, always-fresh QR/code (branch `fix/whatsapp-reconnect-session`)
 
 - **Evidence (Render logs for the Evolution service, v2.3.7):** an unlinked instance restarts itself in QR mode (`pairingCode: null`, a new QR about every 45 s, counter to 30, then "QR code limit reached"). `/instance/connect?number=` on an instance that is already "connecting" only replays that QR session and ignores the number, so no pairing code came back. The previous restart step could not carry the number and did not help. Replaying `connect` does not advance the QR counter, so frequent refreshes are safe.

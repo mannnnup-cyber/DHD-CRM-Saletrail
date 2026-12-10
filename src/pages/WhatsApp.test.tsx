@@ -10,11 +10,12 @@ import WhatsApp from './WhatsApp';
 let root: Root; let container: HTMLDivElement; let unavailable = false; let disconnected = false; let qrImage = 'AAAA';
 const chat = { id: '18760000000@s.whatsapp.net', name: 'Synthetic customer', lastMessage: 'Synthetic incoming', timestamp: '2026-10-21T12:00:00Z', unread: 0 };
 let sourceChats = [chat];
+let staleLast: string | null = null;
 const incomingId = '10000000-0000-4000-8000-000000000001';
 const outgoingId = '10000000-0000-4000-8000-000000000002';
 const flush = () => act(async () => { for (let i=0; i<12; i++) await Promise.resolve(); });
 beforeEach(async () => {
-  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; unavailable=false; disconnected=false; qrImage='AAAA'; sourceChats=[chat];session.token='synthetic';session.role='owner';
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; unavailable=false; disconnected=false; staleLast=null; qrImage='AAAA'; sourceChats=[chat];session.token='synthetic';session.role='owner';
   Object.defineProperty(document,'visibilityState',{ configurable:true,value:'visible' });
   HTMLElement.prototype.scrollIntoView=vi.fn();
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
@@ -22,7 +23,7 @@ beforeEach(async () => {
     const values: Record<string, any> = {
       status: {success:true, connected:!disconnected},
       reconnect: JSON.parse(String(options?.body||'{}')).method==='code' ? {success:true,connected:false,method:'code',qrCode:null,pairingCode:'ABCD1234'} : {success:true,connected:false,method:'qr',qrCode:`data:image/png;base64,${qrImage}`,pairingCode:null},
-      reconnectState: {success:true,connected:false,state:'connecting'}, webhookInfo: {success:true,configured:true},
+      reconnectState: {success:true,connected:false,state:'connecting'}, webhookInfo: {success:true,configured:true,lastMessageAt:staleLast},
       chatsFromDb: {success:true,chats:sourceChats}, getEvolutionConfig: {success:true,apiUrl:'https://provider.example'},
       inboxUnread: unavailable ? {success:false,error:'CRM unread tracking unavailable'} : {success:true,counts:[{chat_id:chat.id,unread_count:1300}]},
       messages: {success:true,messages:[{id:'provider1',storageId:incomingId,text:'Synthetic incoming',timestamp:1792584000,fromMe:false,status:'unknown',type:'text'},{id:'provider2',storageId:outgoingId,text:'Synthetic outgoing',timestamp:1792584001,fromMe:true,status:'unknown',type:'text'}]},
@@ -208,5 +209,27 @@ describe('WhatsApp reconnect',()=>{
       await act(async()=>{vi.advanceTimersByTime(8100);});await flush();
       expect(img()).toBe('data:image/png;base64,BBBB');
     }finally{vi.useRealTimers();}
+  });
+});
+
+describe('WhatsApp re-link (connected but silent)',()=>{
+  const rerender=async()=>{await act(async()=>root.unmount());root=createRoot(container);await act(async()=>root.render(<WhatsApp/>));await flush();await flush();};
+  const byText=(t:string)=>Array.from(container.querySelectorAll('button')).find(b=>b.textContent?.trim()===t) as HTMLButtonElement|undefined;
+  const reconnectCalls=()=>vi.mocked(fetch).mock.calls.filter(([u])=>String(u).endsWith('action=reconnect'));
+  it('offers Re-link phone on the no-messages banner, asks first, then sends relink once',async()=>{
+    staleLast=new Date(Date.now()-28*3600000).toISOString();await rerender();
+    expect(container.textContent).toContain('No messages received in 28h');
+    await act(async()=>byText('Re-link phone')!.click());await flush();
+    expect(container.textContent).toContain('Re-link the business phone?');
+    expect(reconnectCalls()).toHaveLength(0);
+    await act(async()=>byText('Re-link now')!.click());await flush();
+    const first=reconnectCalls()[0];
+    expect(JSON.parse(String(first[1]?.body))).toEqual({method:'qr',relink:true});
+    expect(container.querySelector('img[alt="WhatsApp link QR code"]')).toBeTruthy();
+  });
+  it('hides Re-link phone from reps',async()=>{
+    session.role='sales_rep';staleLast=new Date(Date.now()-28*3600000).toISOString();await rerender();
+    expect(byText('Re-link phone')).toBeUndefined();
+    expect(container.textContent).toContain('Ask an owner or manager to re-link it.');
   });
 });
