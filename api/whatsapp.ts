@@ -1670,7 +1670,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (!stateRes.ok) {
             return res.status(502).json({ success: false, error: 'WhatsApp provider is unavailable.' });
           }
-          const reconnectStateValue = readConnectionState(await stateRes.json());
+          let reconnectStateValue = readConnectionState(await stateRes.json());
+
+          // Explicit "Re-link phone": the provider says `open` but no messages arrive (a stale session).
+          // Only when the client asks for it, end that session so a fresh QR / pairing code can be issued.
+          // Only the session credentials are removed: the instance, chats, history and webhook stay.
+          if (action === 'reconnect' && reconnectBody.relink === true && reconnectStateValue === 'open') {
+            try {
+              await providerCall('DELETE', `/instance/logout/${encodeURIComponent(savedInstance)}`);
+            } catch {
+              // best effort: the state check below decides whether the session actually ended
+            }
+            for (let i = 0; i < 8 && reconnectStateValue === 'open'; i++) {
+              await new Promise(resolve => setTimeout(resolve, process.env.VITEST ? 1 : 1000));
+              try {
+                const s = await providerGet(`/instance/connectionState/${encodeURIComponent(savedInstance)}`);
+                if (s.ok) reconnectStateValue = readConnectionState(await s.json());
+              } catch { /* retry */ }
+            }
+            if (reconnectStateValue === 'open') {
+              return res.status(502).json({ success: false, error: 'WhatsApp did not release the old session. Try again in a minute.' });
+            }
+          }
 
           if (action === 'reconnectState' || reconnectStateValue === 'open') {
             return res.json({ success: true, connected: reconnectStateValue === 'open', state: reconnectStateValue });

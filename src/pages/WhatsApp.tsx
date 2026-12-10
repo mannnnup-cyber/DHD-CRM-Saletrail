@@ -181,6 +181,7 @@ export default function WhatsApp() {
   const callTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [connected, setConnected] = useState<boolean | null>(null);
   const [showReconnect, setShowReconnect] = useState(false);
+  const [relinkMode, setRelinkMode] = useState(false);
   // Same roles the backend allows for connection settings (settingsOwner): owner or manager.
   const canReconnect = state.user?.role === 'owner' || state.user?.role === 'manager';
   const [webhookStatus, setWebhookStatus] = useState<{ configured: boolean; url: string; lastMessageAt?: string | null } | null>(null);
@@ -1557,14 +1558,23 @@ export default function WhatsApp() {
               <div className="flex items-center gap-3 px-4 py-3 bg-amber-500/20 border border-amber-500/40 rounded-xl text-amber-300 text-sm">
                 <WifiOff className="w-4 h-4 flex-shrink-0 text-amber-400" />
                 <span className="flex-1">
-                  <strong>No messages received in {hours}h</strong> — the webhook may have disconnected when the server restarted.
+                  <strong>No messages received in {hours}h</strong> — the webhook may have disconnected when the server restarted, or WhatsApp is linked but no longer passing messages on.{!canReconnect && ' Ask an owner or manager to re-link it.'}
                 </span>
+                {canReconnect && (
+                  <button
+                    type="button"
+                    onClick={() => { setRelinkMode(true); setShowReconnect(true); }}
+                    className="flex-shrink-0 min-h-[44px] px-3 bg-amber-100 hover:bg-white text-black text-xs font-semibold rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+                  >
+                    Re-link phone
+                  </button>
+                )}
                 <button
                   onClick={autoConfigureWebhook}
                   disabled={configuringWebhook}
                   className="flex-shrink-0 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black text-xs font-semibold rounded-lg transition-colors"
                 >
-                  {configuringWebhook ? '⟳ Reconnecting…' : '⚡ Reconnect'}
+                  {configuringWebhook ? '⟳ Refreshing…' : '⚡ Refresh webhook'}
                 </button>
               </div>
             );
@@ -3107,7 +3117,8 @@ export default function WhatsApp() {
 
       {showReconnect && canReconnect && (
         <WhatsAppReconnect
-          onClose={() => setShowReconnect(false)}
+          relink={relinkMode}
+          onClose={() => { setShowReconnect(false); setRelinkMode(false); }}
           onConnected={() => { void checkStatus(); void checkWebhookStatus(); }}
         />
       )}
