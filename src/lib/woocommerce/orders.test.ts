@@ -7,6 +7,8 @@ import {
   mapWooOrderToRow,
   classifyWooFailure,
   DB_ORDER_STATUSES,
+  mapSavedOrderRow,
+  pipelineStageFor,
 } from './orders';
 
 describe('normalizeStoreUrl', () => {
@@ -178,5 +180,33 @@ describe('classifyWooFailure', () => {
     });
     expect(f.error).toMatch(/Bad key/);
     expect(f.error.includes('<b>')).toBe(false);
+  });
+});
+
+describe('saved orders (woo_orders rows) for the page', () => {
+  const row = {
+    woo_order_id: '47340', customer_name: 'Ada Lovelace', customer_email: 'ada@example.com', customer_phone: '+18765550100',
+    billing_address: '1 King St, Kingston', total_amount: '11500.00', currency: 'JMD', status: 'on-hold', payment_method: 'Direct bank transfer',
+    order_notes: 'Call first', created_at: '2026-12-07T21:53:56+00:00', updated_at: '2026-12-07T21:54:00+00:00',
+    line_items: [{ name: 'Business cards', quantity: 2, total: '4000.00' }, { name: 'Flyers', quantity: 1, price: '5500', total: '5500' }],
+  };
+  it('maps a row to the live-order shape', () => {
+    const o = mapSavedOrderRow(row);
+    expect(o).toMatchObject({ id: 'wc_47340', orderId: 47340, orderNumber: '47340', status: 'on-hold', pipelineStage: 'Consultation', total: 11500, currency: 'JMD', company: '', address: '1 King St, Kingston', notes: 'Call first', dateCreated: '2026-12-07T21:53:56+00:00' });
+    expect(typeof o.orderNumber).toBe('string');
+  });
+  it('derives a unit price from the line total when the item has none', () => {
+    const [a, b] = mapSavedOrderRow(row).lineItems;
+    expect(a).toEqual({ name: 'Business cards', quantity: 2, price: 2000, total: 4000 });
+    expect(b.price).toBe(5500);
+  });
+  it('survives null/odd values', () => {
+    const o = mapSavedOrderRow({ woo_order_id: null, line_items: 'bad', total_amount: null, status: null });
+    expect(o.id).toBe('wc_'); expect(o.lineItems).toEqual([]); expect(o.total).toBe(0); expect(o.status).toBe('pending'); expect(o.currency).toBe('JMD');
+  });
+  it('pipeline stages match the live feed', () => {
+    expect(pipelineStageFor('wc-completed')).toBe('Delivered');
+    expect(pipelineStageFor('refunded')).toBe('Lost');
+    expect(pipelineStageFor('quote-sent')).toBe('New Lead');
   });
 });
