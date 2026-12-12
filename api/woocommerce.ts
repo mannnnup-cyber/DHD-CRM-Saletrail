@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { settingsOwner } from '../src/lib/settings/server.js';
-import { classifyWooFailure, normalizeStoreUrl } from '../src/lib/woocommerce/orders.js';
+import { classifyWooFailure, mapSavedOrderRow, normalizeStoreUrl, pipelineStageFor } from '../src/lib/woocommerce/orders.js';
 import { syncWooOrders } from '../src/lib/woocommerce/persist.js';
 
 // Credentials come from env vars only — never from query params
@@ -73,16 +73,11 @@ async function upstreamFailure(res: VercelResponse, r: Response, what: string) {
   });
 }
 
-const stageMap: Record<string, string> = {
-  pending: 'New Lead', processing: 'Quote Sent', 'on-hold': 'Consultation',
-  completed: 'Delivered', cancelled: 'Lost', refunded: 'Lost', failed: 'Lost'
-};
-
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (req.method === 'OPTIONS') return res.status(204).end();
-  const methods: Record<string, string> = { configured: 'GET', test: 'GET', orders: 'GET', customers: 'GET', products: 'GET', syncOrders: 'POST' };
+  const methods: Record<string, string> = { configured: 'GET', test: 'GET', orders: 'GET', savedOrders: 'GET', customers: 'GET', products: 'GET', syncOrders: 'POST' };
   const action = req.query.action;
   if (typeof action !== 'string' || !Object.prototype.hasOwnProperty.call(methods, action)) return res.status(400).json({ success: false, error: 'Unknown WooCommerce action.' });
   if (req.method !== methods[action]) return res.status(405).json({ success: false, error: `${methods[action]} required.` });
@@ -97,6 +92,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       configured: !!(WC_API_BASE && WC_CONSUMER_KEY && WC_CONSUMER_SECRET),
       storeUrl: WC_API_BASE || null
     });
+  }
+
+  // Orders already saved in the CRM (from webhooks / sync). Works even when the
+  // store's REST API is unreachable, so the page is never empty because of that.
+  if (action === 'savedOrders') {
+    const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+    const perPage = Math.min(100, Math.max(1, Math.floor(Number(req.query.per_page)) || 50));
+    const from = (page - 1) * perPage;
+    const { data, count, error } = await supabase
+      .from('woo_orders')
+      .select('woo_order_id,customer_name,customer_email,customer_phone,billing_address,total_amount,currency,status,payment_method,order_notes,line_items,created_at,updated_at', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(from, from + perPage - 1);
+    if (error) {
+      console.error('[woocommerce] savedOrders failed:', error.code || 'error');
+      return res.status(500).json({ success: false, error: 'Could not load saved orders.' });
+    }
+    const total = count ?? (data || []).length;
+    return res.json({ success: true, source: 'crm', total, pages: Math.max(1, Math.ceil(total / perPage)), orders: (data || []).map(mapSavedOrderRow) });
   }
 
   if (!WC_API_BASE || !WC_CONSUMER_KEY || !WC_CONSUMER_SECRET) {
@@ -154,7 +168,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           // Always a string: the UI calls string methods on it (search box)
           orderNumber: String(o.number ?? o.id),
           status: o.status,
-          pipelineStage: stageMap[o.status] || 'New Lead',
+          pipelineStage: pipelineStageFor(o.status),
           customerName: `${o.billing?.first_name || ''} ${o.billing?.last_name || ''}`.trim(),
           customerEmail: o.billing?.email || '',
           customerPhone: o.billing?.phone || '',

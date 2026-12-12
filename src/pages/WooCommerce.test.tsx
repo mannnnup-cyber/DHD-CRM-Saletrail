@@ -50,3 +50,31 @@ it('new privileged actors receive a remounted workspace and current token', asyn
   expect(new Headers(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.headers).get('Authorization')).toBe('Bearer new-session');
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+it('falls back to orders saved in the CRM when the live store feed is blocked', async () => {
+  const saved = { id: 'wc_47340', orderId: 47340, orderNumber: '47340', status: 'pending', pipelineStage: 'New Lead', customerName: 'Saved Customer', customerEmail: '', customerPhone: '', company: '', address: '', total: 100, currency: 'JMD', lineItems: [], dateCreated: '2026-12-07T21:53:56+00:00', paymentMethod: '', notes: '' };
+  vi.mocked(fetch).mockImplementation((async (url: string) => {
+    if (url.includes('action=configured')) return { status: 200, json: async () => ({ configured: true, storeUrl: 'https://store.example' }) };
+    if (url.includes('action=savedOrders')) return { status: 200, json: async () => ({ success: true, source: 'crm', total: 1, pages: 1, orders: [saved] }) };
+    if (url.includes('action=orders')) return { status: 502, json: async () => ({ success: false, error: 'Blocked by Cloudflare', hint: 'ask host' }) };
+    return { status: 200, json: async () => ({}) };
+  }) as any);
+  await act(async () => root.render(<WooCommerce />)); await flush();
+  expect(container.textContent).toContain('Blocked by Cloudflare');
+  expect(container.textContent).toContain('Saved Customer');
+  expect(container.textContent).toContain('orders saved in the CRM');
+});
+it('does not replace a loaded live list with saved orders when a later refresh fails', async () => {
+  const live = { id: 'wc_1', orderId: 1, orderNumber: '1', status: 'pending', pipelineStage: 'New Lead', customerName: 'Live Customer', customerEmail: '', customerPhone: '', company: '', address: '', total: 1, currency: 'JMD', lineItems: [], dateCreated: '2026-12-07T21:53:56+00:00', paymentMethod: '', notes: '' };
+  let liveCalls = 0;
+  vi.mocked(fetch).mockImplementation((async (url: string) => {
+    if (url.includes('action=configured')) return { status: 200, json: async () => ({ configured: true }) };
+    if (url.includes('action=savedOrders')) return { status: 200, json: async () => ({ success: true, total: 1, pages: 1, orders: [{ ...live, customerName: 'Saved Customer' }] }) };
+    if (url.includes('action=orders')) { liveCalls++; return liveCalls === 1 ? { status: 200, json: async () => ({ success: true, total: 1, pages: 1, orders: [live] }) } : { status: 502, json: async () => ({ success: false, error: 'Blocked' }) }; }
+    return { status: 200, json: async () => ({}) };
+  }) as any);
+  await act(async () => root.render(<WooCommerce />)); await flush();
+  expect(container.textContent).toContain('Live Customer');
+  const refresh = Array.from(container.querySelectorAll('button')).find(b => /sync/i.test(b.textContent || ''))!;
+  await act(async () => { refresh.click(); }); await flush();
+  expect(container.textContent).toContain('Live Customer'); expect(container.textContent).not.toContain('Saved Customer');
+});

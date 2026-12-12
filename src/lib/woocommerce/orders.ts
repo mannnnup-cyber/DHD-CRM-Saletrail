@@ -312,3 +312,58 @@ export function classifyWooFailure(input: {
     wcCode,
   };
 }
+
+// ── Orders saved in the CRM (woo_orders) → the shape the WooCommerce page shows ──
+
+const PIPELINE_STAGE_BY_STATUS: Record<string, string> = {
+  pending: 'New Lead', processing: 'Quote Sent', 'on-hold': 'Consultation',
+  completed: 'Delivered', cancelled: 'Lost', refunded: 'Lost', failed: 'Lost',
+};
+
+/** Pipeline stage for a WooCommerce order status (unknown statuses start as a new lead). */
+export function pipelineStageFor(status: unknown): string {
+  return PIPELINE_STAGE_BY_STATUS[cleanStatus(status)] || 'New Lead';
+}
+
+const savedNum = (v: unknown): number => {
+  const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
+  return Number.isFinite(n) ? n : 0;
+};
+
+/**
+ * Maps one `woo_orders` row to the order shape the page already renders for live
+ * store orders. The table keeps no separate order number or company, so the order
+ * number is the WooCommerce order id and company is empty.
+ */
+export function mapSavedOrderRow(row: any) {
+  const items = Array.isArray(row?.line_items) ? row.line_items : [];
+  const wooId = String(row?.woo_order_id ?? '');
+  return {
+    id: `wc_${wooId}`,
+    orderId: Number(wooId) || 0,
+    orderNumber: wooId,
+    status: cleanStatus(row?.status),
+    pipelineStage: pipelineStageFor(row?.status),
+    customerName: String(row?.customer_name ?? ''),
+    customerEmail: String(row?.customer_email ?? ''),
+    customerPhone: String(row?.customer_phone ?? ''),
+    company: '',
+    address: String(row?.billing_address ?? ''),
+    total: savedNum(row?.total_amount),
+    currency: String(row?.currency || 'JMD'),
+    lineItems: items.map((i: any) => {
+      const quantity = savedNum(i?.quantity);
+      const total = savedNum(i?.total);
+      return {
+        name: String(i?.name ?? ''),
+        quantity,
+        price: i?.price !== undefined && i?.price !== null && i?.price !== '' ? savedNum(i.price) : quantity > 0 ? total / quantity : 0,
+        total,
+      };
+    }),
+    dateCreated: row?.created_at ?? null,
+    dateModified: row?.updated_at ?? null,
+    paymentMethod: String(row?.payment_method ?? ''),
+    notes: String(row?.order_notes ?? ''),
+  };
+}

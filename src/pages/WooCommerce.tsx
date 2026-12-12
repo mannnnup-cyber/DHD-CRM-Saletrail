@@ -99,6 +99,9 @@ function WooCommerceWorkspace() {
   const [currentPage, setCurrentPage]   = useState(1);
   const [loadingMore, setLoadingMore]   = useState(false);
   const [syncing, setSyncing]           = useState(false);
+  // 'saved' = orders read from the CRM database because the live store feed failed.
+  const [ordersSource, setOrdersSource] = useState<'live' | 'saved'>('live');
+  const hasLiveOrders = useRef(false); // never replace a loaded live list with the saved one
   const [lastSync, setLastSync]         = useState('');
   const [syncNote, setSyncNote]         = useState<{ text: string; warn: boolean } | null>(null);
   const [searchOrder, setSearchOrder]   = useState('');
@@ -162,7 +165,21 @@ function WooCommerceWorkspace() {
     return u;
   };
 
-  // Returns true when the page was refreshed, so callers can stop on failure.
+  const savedUrl = (page: number) => `/api/woocommerce?action=savedOrders&per_page=100&page=${page}`;
+
+  // Shows the orders already saved in the CRM (webhooks / earlier syncs) when the
+  // live store feed can't be reached. Only replaces the list if the load works.
+  const showSavedOrders = async (): Promise<boolean> => {
+    try {
+      const d = await wooFetch(savedUrl(1)).then(r => r.json());
+      if (!d.success || !Array.isArray(d.orders)) return false;
+      setOrders(d.orders); setTotalOrders(d.total || d.orders.length);
+      setTotalPages(d.pages || 1); setCurrentPage(1); setOrdersSource('saved');
+      return true;
+    } catch { return false; }
+  };
+
+  // Returns true when the page was refreshed from the live store, so callers can stop on failure.
   const syncOrders = useCallback(async (): Promise<boolean> => {
     setSyncing(true); setError('');
     let ok = false;
@@ -170,11 +187,14 @@ function WooCommerceWorkspace() {
       const d = await wooFetch(buildUrl(1)).then(r => r.json());
       if (d.success) {
         setOrders(d.orders); setTotalOrders(d.total || d.orders.length);
-        setTotalPages(d.pages || 1); setCurrentPage(1);
+        setTotalPages(d.pages || 1); setCurrentPage(1); setOrdersSource('live'); hasLiveOrders.current = true;
         const t = new Date().toLocaleString(); setLastSync(t);
         ok = true;
-      } else setError([d.error || 'Failed to sync', d.hint].filter(Boolean).join(' — '));
-    } catch (e: any) { setError(e.message); }
+      } else {
+        setError([d.error || 'Failed to sync', d.hint].filter(Boolean).join(' — '));
+        if (!hasLiveOrders.current) await showSavedOrders();
+      }
+    } catch (e: any) { setError(e.message); if (!hasLiveOrders.current) await showSavedOrders(); }
     setSyncing(false);
     return ok;
   }, []);
@@ -234,14 +254,14 @@ function WooCommerceWorkspace() {
     setLoadingMore(true);
     try {
       const np = currentPage + 1;
-      const d = await wooFetch(buildUrl(np, dateFrom, dateTo)).then(r => r.json());
+      const d = await wooFetch(ordersSource === 'saved' ? savedUrl(np) : buildUrl(np, dateFrom, dateTo)).then(r => r.json());
       if (d.success) {
         setOrders(prev => { const ids = new Set(prev.map(o => o.id)); return [...prev, ...d.orders.filter((o: WCOrder) => !ids.has(o.id))]; });
         setCurrentPage(np);
       } else setError(d.error || 'Failed');
     } catch (e: any) { setError(e.message); }
     setLoadingMore(false);
-  }, [currentPage, totalPages, loadingMore, dateFrom, dateTo]);
+  }, [currentPage, totalPages, loadingMore, dateFrom, dateTo, ordersSource]);
 
   const syncCustomers = useCallback(async () => {
     setSyncingC(true); setError('');
@@ -600,6 +620,15 @@ function WooCommerceWorkspace() {
       {error && connStatus !== 'failed' && (
         <div className="flex items-center gap-3 p-4 bg-red-500/10 border border-red-500/30 rounded-xl">
           <XCircle className="w-5 h-5 text-red-400" /><p className="text-red-400 text-sm">{error}</p>
+        </div>
+      )}
+
+      {ordersSource === 'saved' && orders.length > 0 && (
+        <div role="status" className="flex items-center gap-3 p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl">
+          <AlertCircle className="w-5 h-5 text-amber-400" />
+          <p className="text-amber-300 text-sm">
+            Showing {orders.length} of {totalOrders} orders saved in the CRM (kept up to date by store webhooks). The live store feed is unavailable, so older orders, customers and import from the store are blocked until it is reachable.
+          </p>
         </div>
       )}
 
