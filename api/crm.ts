@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { verifyCron } from '../src/lib/webhook-security.js';
 
 const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
 const _key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -646,9 +647,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // ── Automation ────────────────────────────────────────────────────────────
   if (target === 'automation') {
     if (action === 'run') {
-      const secret = (req.headers['x-cron-secret'] as string) || (req.query.secret as string);
-      const configured = process.env.CRON_SECRET;
-      if (configured && secret !== configured) return res.status(401).json({ error: 'Unauthorized' });
+      // Vercel cron sends `Authorization: Bearer <CRON_SECRET>`; legacy X-Cron-Secret and
+      // ?secret= are still accepted for manual owner triggers. 'lenient' keeps the daily run
+      // alive while CRON_SECRET is unset (it warns); switch to 'strict' once the owner has
+      // confirmed the secret is set in Vercel.
+      const proof = verifyCron({
+        headers: req.headers as Record<string, unknown>,
+        querySecret: req.query.secret,
+        configuredSecret: process.env.CRON_SECRET || '',
+        mode: 'lenient',
+      });
+      if (!proof.ok) return res.status(401).json({ error: 'Unauthorized' });
+      if (proof.warn) console.warn('[automation] CRON_SECRET is not set: automation run is unauthenticated. Set CRON_SECRET in Vercel.');
       return runAutomation(req, res);
     }
     if (action === 'getStatus') return getAutomationStatus(req, res);
