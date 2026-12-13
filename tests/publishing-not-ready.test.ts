@@ -1,0 +1,94 @@
+import { beforeEach, afterEach, it, expect, vi } from 'vitest';
+
+// Hosted state today: none of the 13 publishing tables or 6 functions exist.
+// Every publishing table read and every RPC fails the way PostgREST reports a
+// missing relation or function. The Studio must say storage is not ready and
+// must not write anything, call the provider with a mutation, or leak details.
+const m = vi.hoisted(() => ({ getUser: vi.fn(), rpc: vi.fn(), tables: [] as string[] }));
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: (_url: string, key: string) => key === 'anon'
+    ? { auth: { getUser: m.getUser } }
+    : {
+        rpc: m.rpc,
+        from(table: string) {
+          m.tables.push(table);
+          const missing = { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` };
+          const chain: any = {
+            select: () => chain, eq: () => chain, order: () => chain, limit: () => chain, range: () => chain,
+            maybeSingle: async () => table === 'user_profiles'
+              ? { data: { id: actor, role: 'owner', is_active: true }, error: null }
+              : { data: null, error: missing },
+            then: (resolve: any) => resolve(table === 'user_profiles'
+              ? { data: [], error: null, count: 0 }
+              : { data: null, error: missing, count: null }),
+          };
+          return chain;
+        },
+      },
+}));
+
+const actor = '11111111-1111-4111-8111-111111111111';
+const account = '33333333-3333-4333-8333-333333333333';
+const workspace = '0b8f55a0-f110-4504-8e16-c9b6c79c5726';
+let handler: any;
+let upstream: any;
+
+async function call(action: string, body?: any, query: any = {}, method = body ? 'POST' : 'GET') {
+  const res: any = {
+    code: 200, headers: {},
+    setHeader(k: string, v: any) { this.headers[k] = v; },
+    status(c: number) { this.code = c; return this; },
+    json(payload: any) { this.payload = payload; return this; },
+  };
+  await handler({
+    method,
+    query: { module: 'publishing', action, ...query },
+    headers: { authorization: 'Bearer synthetic', ...(body ? { 'content-type': 'application/json' } : {}) },
+    body,
+  }, res);
+  return res;
+}
+
+beforeEach(async () => {
+  vi.resetModules(); vi.resetAllMocks(); m.tables.length = 0;
+  for (const [k, v] of Object.entries({
+    SUPABASE_PROJECT_URL: 'https://synthetic.supabase.co', SUPABASE_ANON_KEY: 'anon', SUPABASE_SECRET_KEY: 'modern',
+    BRIGHTBEAN_API_KEY: 'synthetic', SOCIAL_PUBLISHING_WRITES_ENABLED: 'false', SOCIAL_AI_ENABLED: 'false',
+  })) vi.stubEnv(k, v);
+  m.getUser.mockResolvedValue({ data: { user: { id: actor } } });
+  m.rpc.mockResolvedValue({ data: null, error: { code: '42883', message: 'function public.social_command does not exist' } });
+  const scope = { workspace_id: workspace, permissions: ['create_posts', 'upload_media', 'publish_directly'], allowlisted_accounts: [{ id: account }] };
+  upstream = vi.fn(async (url: string) => new Response(JSON.stringify(
+    url.endsWith('/me/') ? scope
+      : url.endsWith('/accounts/') ? { accounts: [{ id: account, platform: 'instagram', char_limit: 2200, connection_status: 'connected', requires_media: true }] }
+      : {}), { status: 200 }));
+  vi.stubGlobal('fetch', upstream);
+  handler = (await import('../api/social')).default;
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+const notReady = /storage is unavailable|migration/i;
+
+it('store listing fails closed with an actionable message when tables are absent', async () => {
+  const r = await call('store');
+  expect(r.code).toBe(503);
+  expect(r.payload.success).toBe(false);
+  expect(r.payload.error).toMatch(notReady);
+  expect(JSON.stringify(r.payload)).not.toMatch(/PGRST205|schema cache|public\.social_/);
+  expect(m.rpc).not.toHaveBeenCalled();
+});
+
+it('save and approve cannot write when the command function is absent', async () => {
+  const save = await call('save', { caption: 'Fixture', firstComment: '', accountIds: [account], mediaIds: [], scheduledAt: null });
+  expect(save.code).toBe(503);
+  expect(save.payload.error).toMatch(notReady);
+  expect(JSON.stringify(save.payload)).not.toMatch(/42883|social_command/);
+  const approve = await call('approve', { id: '55555555-5555-4555-8555-555555555555', version: 1 });
+  expect(approve.code).toBeGreaterThanOrEqual(400);
+  expect(approve.payload.success).toBe(false);
+});
+
+it('no provider mutation is issued while storage is absent', async () => {
+  await call('store'); await call('save', { caption: 'Fixture', accountIds: [account], mediaIds: [] });
+  expect(upstream.mock.calls.every((c: any) => (c[1]?.method ?? 'GET') === 'GET')).toBe(true);
+});

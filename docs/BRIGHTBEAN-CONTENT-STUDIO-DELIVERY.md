@@ -1,6 +1,6 @@
 # FollOps BrightBean Content Studio delivery
 
-Assessment date: 2026-10-19. Branch: `feat/brightbean-content-studio`.
+Assessment date: 2026-10-19. Branch: `feat/brightbean-content-studio`. Ported onto master `e0c4c55` on 2026-12-13 as `feat/content-studio-refresh` (BB-01..BB-07; see CHANGELOG).
 Base: `b6f8dbcc9d9853d61e706d02ad43633ce164422c` (master).
 
 This is a local implementation for PA review, not a production release. No merge, push, deployment, hosted migration, real provider upload, schedule, publication, reconnection or approval-setting change was performed for this build. Live delivery remains a separate owner-authorized UAT gate.
