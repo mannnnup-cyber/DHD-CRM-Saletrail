@@ -106,3 +106,14 @@ Synthetic browser harness outside the repository imported the actual UI with loc
 Rollback: disable SOCIAL_PUBLISHING_WRITES_ENABLED and SOCIAL_AI_ENABLED first. Unmerged work can be abandoned by switching away from this feature branch; preserve its commits for review. If a preview is released later, restore the prior reviewed application commit without dropping additive tables or audit history. Never assume an application rollback cancels BrightBean schedules: inspect and explicitly authorize cancellation of every known queued provider ID. Do not delete operation history or retry uncertain publications as a rollback tactic.
 
 Owner decisions before real UAT: exact first artwork/caption, Instagram-only versus both accounts, Jamaica publication time, permitted AI provider/data use, and the named approver. No production readiness or successful real-world publication is claimed by this build.
+
+## Pre-apply decisions from the 2026-12-13 port review (QA and security, commit ca61d94)
+
+Independent QA and security review of the port found no blocker. Decide these before the migration is applied (WP-SOCIAL-03):
+
+1. **User deletion.** `created_by`, `actor_id` and `updated_by` columns reference `user_profiles(id)` with the default NO ACTION, so `api/users.ts` user deletion will fail for anyone with publishing history. Choose `ON DELETE SET NULL` on the nullable columns, or deliberately block deletion and document it. Changing the SQL requires re-running the PGlite SQL tests and a fresh security review.
+2. **Readiness before membership.** The `readiness` action returns bounded workspace and account metadata to any active owner or manager before the membership check, so the UI can tell a non-member to ask an owner. Keep and document, or move the membership check first.
+3. **Rate limit.** The provider request throttle is per instance (in memory) and weakens under serverless scale-out; the AI daily cap (20) is enforced in SQL.
+4. **AI quota message.** A `social_ai_daily_limit` database error is shown as the generic "storage unavailable" message; consider a specific message.
+5. **Provider URL.** `BRIGHTBEAN_API_URL` is read from the environment only in the publishing path (settings can write the same key elsewhere); never make it owner-editable in a way that could redirect the API key to another host.
+6. **Image memory.** A 25-megapixel PNG decodes to roughly 100 MB; confirm the function memory limit.

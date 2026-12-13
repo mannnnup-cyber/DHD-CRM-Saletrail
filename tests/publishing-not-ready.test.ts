@@ -1,10 +1,11 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 
+// The provider write gate is deliberately ON here so it cannot mask the storage failure.
 // Hosted state today: none of the 13 publishing tables or 6 functions exist.
 // Every publishing table read and every RPC fails the way PostgREST reports a
 // missing relation or function. The Studio must say storage is not ready and
 // must not write anything, call the provider with a mutation, or leak details.
-const m = vi.hoisted(() => ({ getUser: vi.fn(), rpc: vi.fn(), tables: [] as string[] }));
+const m = vi.hoisted(() => ({ getUser: vi.fn(), rpc: vi.fn(), directWrite: vi.fn(), tables: [] as string[] }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: (_url: string, key: string) => key === 'anon'
     ? { auth: { getUser: m.getUser } }
@@ -15,6 +16,10 @@ vi.mock('@supabase/supabase-js', () => ({
           const missing = { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` };
           const chain: any = {
             select: () => chain, eq: () => chain, order: () => chain, limit: () => chain, range: () => chain,
+            insert: (...a: any[]) => { m.directWrite('insert', table, a); return chain; },
+            update: (...a: any[]) => { m.directWrite('update', table, a); return chain; },
+            upsert: (...a: any[]) => { m.directWrite('upsert', table, a); return chain; },
+            delete: (...a: any[]) => { m.directWrite('delete', table, a); return chain; },
             maybeSingle: async () => table === 'user_profiles'
               ? { data: { id: actor, role: 'owner', is_active: true }, error: null }
               : { data: null, error: missing },
@@ -53,7 +58,7 @@ beforeEach(async () => {
   vi.resetModules(); vi.resetAllMocks(); m.tables.length = 0;
   for (const [k, v] of Object.entries({
     SUPABASE_PROJECT_URL: 'https://synthetic.supabase.co', SUPABASE_ANON_KEY: 'anon', SUPABASE_SECRET_KEY: 'modern',
-    BRIGHTBEAN_API_KEY: 'synthetic', SOCIAL_PUBLISHING_WRITES_ENABLED: 'false', SOCIAL_AI_ENABLED: 'false',
+    BRIGHTBEAN_API_KEY: 'synthetic', SOCIAL_PUBLISHING_WRITES_ENABLED: 'true', SOCIAL_AI_ENABLED: 'false',
   })) vi.stubEnv(k, v);
   m.getUser.mockResolvedValue({ data: { user: { id: actor } } });
   m.rpc.mockResolvedValue({ data: null, error: { code: '42883', message: 'function public.social_command does not exist' } });
@@ -78,17 +83,39 @@ it('store listing fails closed with an actionable message when tables are absent
   expect(m.rpc).not.toHaveBeenCalled();
 });
 
-it('save and approve cannot write when the command function is absent', async () => {
-  const save = await call('save', { caption: 'Fixture', firstComment: '', accountIds: [account], mediaIds: [], scheduledAt: null });
-  expect(save.code).toBe(503);
-  expect(save.payload.error).toMatch(notReady);
-  expect(JSON.stringify(save.payload)).not.toMatch(/42883|social_command/);
-  const approve = await call('approve', { id: '55555555-5555-4555-8555-555555555555', version: 1 });
-  expect(approve.code).toBeGreaterThanOrEqual(400);
-  expect(approve.payload.success).toBe(false);
+const POST = '55555555-5555-4555-8555-555555555555';
+const mutating = () => upstream.mock.calls.filter((c: any) => (c[1]?.method ?? 'GET') !== 'GET');
+
+it('save stops at the membership read, never reaches the command function, and reports storage unavailable', async () => {
+  const r = await call('save', { caption: 'Fixture', firstComment: '', accountIds: [account], mediaIds: [], scheduledAt: null });
+  expect(m.tables).toContain('social_memberships');
+  expect(m.rpc).not.toHaveBeenCalled();
+  expect(r.code).toBe(503);
+  expect(r.payload.error).toMatch(notReady);
+  expect(JSON.stringify(r.payload)).not.toMatch(/42883|social_command|PGRST/);
+  expect(m.directWrite).not.toHaveBeenCalled();
 });
 
-it('no provider mutation is issued while storage is absent', async () => {
-  await call('store'); await call('save', { caption: 'Fixture', accountIds: [account], mediaIds: [] });
-  expect(upstream.mock.calls.every((c: any) => (c[1]?.method ?? 'GET') === 'GET')).toBe(true);
+it('approve is refused at the storage layer, not by validation or auth', async () => {
+  const r = await call('approve', { id: POST, version: 1 });
+  expect(r.code).toBe(503);
+  expect(r.payload.error).toMatch(notReady);
+  expect(m.directWrite).not.toHaveBeenCalled();
+});
+
+it('schedule and upload cannot reach the provider with writes enabled and storage absent', async () => {
+  const schedule = await call('schedule', { id: POST, version: 1, accountId: account });
+  const upload = await call('upload', { base64: 'AAAA', mime: 'image/png' });
+  expect(schedule.code).toBeGreaterThanOrEqual(400);
+  expect(upload.code).toBeGreaterThanOrEqual(400);
+  expect(upstream).toHaveBeenCalled();
+  expect(mutating()).toEqual([]);
+  expect(m.directWrite).not.toHaveBeenCalled();
+});
+
+it('store listing and all attempts leave zero direct writes and zero provider mutations', async () => {
+  await call('store'); await call('readiness');
+  expect(upstream).toHaveBeenCalled();
+  expect(mutating()).toEqual([]);
+  expect(m.directWrite).not.toHaveBeenCalled();
 });

@@ -6,7 +6,7 @@
 - **Conflicts:** none in source. `docs/context/*` conflicts resolved to master's text and the Studio notes re-added here; the branch-only `vercel.json` deployment guard and BB-08 docs were not taken.
 - **Added:** `tests/publishing-not-ready.test.ts` proving the Studio fails closed with an actionable 503 and no write or provider mutation while the 13 tables and 6 functions are absent (today's hosted state).
 - **Gates:** `SOCIAL_PUBLISHING_WRITES_ENABLED` and `SOCIAL_AI_ENABLED` remain default off. No hosted, provider, credential or message change.
-- **Verification:** `tsc --noEmit` clean; full suite 704/704 across 44 files (full git history present, so `settings-scope` passes); `npm run build` passes. Real-PostgreSQL SQL tests (PGlite) are local evidence, not hosted Auth/PostgREST proof. GitNexus was unavailable; scope checked with `git diff/status`.
+- **Verification:** `tsc --noEmit` clean; full suite 706/706 across 44 files (full git history present, so `settings-scope` passes); `npm run build` passes. Real-PostgreSQL SQL tests (PGlite) are local evidence, not hosted Auth/PostgREST proof. GitNexus was unavailable; scope checked with `git diff/status`.
 - **Release gates (unchanged):** verified backup and native Postgres connection, approved migration on an isolated project first, hosted role/RLS tests, one owner-authorized live post (WP-SOCIAL-03). The Studio migration timestamp (20261018) sorts before master's `20261021172932`: apply the approved SQL explicitly, not by CLI auto-ordering.
 
 Entries are newest first. Each entry covers a development session or sprint.
