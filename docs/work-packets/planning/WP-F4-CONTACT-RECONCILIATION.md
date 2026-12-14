@@ -93,3 +93,12 @@ Pending (independent).
 
 ## Security Review
 Pending (independent).
+
+## Review outcome and owner decisions (2026-12-14)
+
+Independent QA and security reviews of `f3cbb2c`: PASS, no blocker.
+
+- **Owner decision — phone key collisions across country codes (QA medium):** identity uses the last 10 digits of a 7–15 digit number (inherited CONTACT-001A convention). Two numbers with different country codes and the same last 10 digits (for example +1 555… and +44 555…) share a key. If only one such contact exists the record is linked to it silently; if two exist the result is `ambiguous` and nothing is written. Options: keep (current), or store/compare the country code when both sides have one. Not changed here because it alters the stored identity policy.
+- **Pre-existing, out of scope (security should-fix):** `api/contacts.ts` actions (resolve, orders, search, mergeContacts, update, linkOrder, enrichment) are unauthenticated with CORS `*`, and orders/search return customer PII. Needs its own authentication packet with security review (see Stage 2 note on `api/crm.ts`).
+- **Low:** `api/whatsapp.ts:1277/1309` quote search patterns inline with `JSON.stringify`; a shared helper would be sturdier. `edit-server.ts` collision check leaves `*` unescaped (false 409 only).
+- **Concurrency:** the identity lock is per-process; cross-instance races can create duplicates that later surface as `ambiguous`. A database constraint is rejected by policy.
