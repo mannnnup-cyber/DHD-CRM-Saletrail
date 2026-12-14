@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-14 — Strict cron authentication follow-up (branch `fix/automation-endpoint-auth-strict`, stacked on #39, DO NOT MERGE until step 4 below)
+
+- **Change:** `api/crm.ts` automation `run` uses `verifyCron` in `'strict'` mode: rejected with 401 (no database access) when `CRON_SECRET` is unset or proof is missing/invalid. The lenient "unset = open + warning" path is gone. Test updated to assert fail-closed.
+- **Safe release sequence (owner steps marked):**
+  1. Merge/deploy #39 (compatible Bearer support, lenient). Vercel cron config unchanged (`/api/crm?target=automation&action=run`, 09:00).
+  2. **Owner:** set `CRON_SECRET` (long random value) in Vercel production env without sharing it in chat; redeploy so the deployment picks it up.
+  3. **Owner/verify:** confirm the next scheduled run returns 200 in Vercel logs (Vercel sends `Authorization: Bearer $CRON_SECRET` automatically on production cron).
+  4. Merge/deploy this branch (strict).
+  5. Verify an unauthenticated request to the run endpoint returns 401 and the scheduled run still succeeds.
+- **Do not mark the security finding resolved until step 5 is operationally verified.** If this is deployed while `CRON_SECRET` is unset, the daily automation stops (fails closed) by design.
+- **Still open:** other `api/crm.ts` actions (dashboard, `getStatus`, `toggleRule`) remain unauthenticated; separate security packet.
+
+
 ## 2026-12-13 — Automation run accepts Vercel's Bearer cron header (branch `fix/automation-endpoint-auth`, not merged or deployed)
 
 - **Finding (verified on master `e0c4c55`):** `api/crm.ts` read only `x-cron-secret` / `?secret=` for `?target=automation&action=run`, and allowed any caller while `CRON_SECRET` was unset. Vercel cron sends `Authorization: Bearer <CRON_SECRET>`, so setting the secret would have made the scheduled call fail with 401. PR #26's `verifyCron` helper (`src/lib/webhook-security.ts`) already supported Bearer but was never wired into `api/crm.ts`.
