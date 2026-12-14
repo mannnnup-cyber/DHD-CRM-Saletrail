@@ -29,11 +29,20 @@ it('unrelated WhatsApp behavior stays unchanged apart from explicit private log/
   visit(clean);transform.dispose();return {cases,callback};
  }
  const old=extract(before('api/whatsapp.ts')),now=extract(current('api/whatsapp.ts'));
- expect(old.callback.length).toBeGreaterThan(1000);expect(now.callback).toBe(old.callback);
+ expect(old.callback.length).toBeGreaterThan(1000);
+ // WP-F4 reviewed change: inbound-message and call contact resolution take the phone from
+ // personal JIDs only (phoneFromChatId: no @lid/group/broadcast) through the shared resolver.
+ // Everything else in the webhook callback must still equal the baseline.
+ const f4=(text:string)=>text
+  .replace(/const contactId = \(isInbound && phone && supabase !== null\)(\s+)\? await resolveContact\(supabase, \{ name: senderName \|\| phone, phone, source: 'WHATSAPP' \}\)/,"const contactPhone = isInbound ? phoneFromChatId(chatId) : '';$1const contactId = (contactPhone && supabase !== null)$1? await resolveContact(supabase, { name: senderName || contactPhone, phone: contactPhone, source: 'WHATSAPP' })")
+  .replace(/const chatPhone = callChatId\.replace\(\/@\[a-z\.\]\+\$\/, ''\);(\s+)const contactResult = await resolveContact\(supabase, \{ phone: chatPhone, name: callChatId, source: 'WHATSAPP' \}\);/,"const chatPhone = phoneFromChatId(callChatId);$1const contactResult = chatPhone ? await resolveContact(supabase, { phone: chatPhone, name: callChatId, source: 'WHATSAPP' }) : null;");
+ expect(f4(old.callback)).not.toBe(old.callback);
+ const ws=(t:string)=>t.replace(/\s+/g,' ');expect(ws(now.callback)).toBe(ws(f4(old.callback)));
  // Only the reviewed F1 send/proxy, safe attachment projection, and literal
  // bounded search cases may differ. All callbacks, settings, machine, text,
  // identity, label and call actions are still checked against the baseline.
- const changed=new Set<string>(['sendAudio','sendFile','sendMedia','mediaProxy','messages','searchMessages','searchUnified']);
+ // addGSMCall/addWhatsAppCall: WP-F4 phone lookups now use the shared exact identity helper.
+ const changed=new Set<string>(['sendAudio','sendFile','sendMedia','mediaProxy','messages','searchMessages','searchUnified','addGSMCall','addWhatsAppCall']);
  for(const[action,text]of old.cases)if(!changed.has(action))expect(now.cases.get(action),action).toBe(text);
 });
 

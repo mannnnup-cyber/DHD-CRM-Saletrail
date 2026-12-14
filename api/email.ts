@@ -2,32 +2,11 @@ import { loadMailboxSettings, mailboxConfig } from '../src/lib/inbox/mailbox-ser
 import { authenticateEmail, listInbox } from '../src/lib/inbox/email-server.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { resolveContactId } from '../src/lib/contacts/identity.js';
 
-function normalizePhone(raw: string): string {
-  const digits = (raw || '').replace(/[^\d]/g, '');
-  return digits.length > 10 ? digits.slice(-10) : digits;
-}
-
-async function resolveContact(sb: any, opts: { name: string; email?: string; phone?: string; source: string }): Promise<string | null> {
-  const emailLower = (opts.email || '').toLowerCase().trim();
-  const phoneNorm  = normalizePhone(opts.phone || '');
-  const filters: string[] = [];
-  if (emailLower) filters.push(`email.ilike.${emailLower}`);
-  if (phoneNorm)  filters.push(`phone_normalized.eq.${phoneNorm}`);
-  if (filters.length > 0) {
-    const { data: existing } = await sb.from('contacts').select('id, email, phone, phone_normalized').or(filters.join(',')).limit(1).maybeSingle();
-    if (existing) {
-      const updates: Record<string, any> = {};
-      if (emailLower && !existing.email)            updates.email = emailLower;
-      if (phoneNorm  && !existing.phone_normalized) { updates.phone_normalized = phoneNorm; if (opts.phone) updates.phone = opts.phone; }
-      if (Object.keys(updates).length > 0) await sb.from('contacts').update(updates).eq('id', existing.id);
-      return existing.id;
-    }
-  }
-  const { data, error } = await sb.from('contacts').insert({ name: opts.name || 'Unknown', email: emailLower || null, phone: opts.phone || null, phone_normalized: phoneNorm || null, source: opts.source, status: 'NEW' }).select('id').single();
-  if (error) { console.error('[email] resolveContact error:', error.message); return null; }
-  return data.id;
-}
+// Shared identity resolver (WP-F4): parameterised lookups, ambiguity leaves the email unlinked.
+const resolveContact = (sb: any, opts: { name: string; email?: string; phone?: string; source: string }) =>
+  resolveContactId(sb, opts, 'email');
 
 // Decode quoted-printable encoding (=3D, =20, soft line breaks etc.)
 function decodeQP(str: string): string {
