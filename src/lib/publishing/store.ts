@@ -4,6 +4,8 @@ export async function rpc(admin: any, name: string, args: object) {
   const result = await admin.rpc(name, args);
   if (result.error) {
     const conflict = /social_(revision|state|operation|approval|identity|already|delivery|schedule|cannot)/.test(result.error.message || '');
+    if (/social_import_invalid/.test(result.error.message || '')) reject(400, 'Import request is invalid.');
+    if (/social_media_required/.test(result.error.message || '')) reject(409, 'Attach verified media before approving an imported draft.');
     const denied = /social_(access|membership|account)/.test(result.error.message || '');
     reject(denied ? 403 : conflict ? 409 : 503, denied ? 'Workspace membership or permission is required.' : conflict ? 'State changed or an operation remains unresolved. Refresh before continuing.' : 'Publishing storage is unavailable. Verify the reviewed migration is installed.');
   }
