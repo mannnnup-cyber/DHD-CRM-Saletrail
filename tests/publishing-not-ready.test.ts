@@ -105,9 +105,10 @@ it('approve is refused at the storage layer, not by validation or auth', async (
 
 it('schedule and upload cannot reach the provider with writes enabled and storage absent', async () => {
   const schedule = await call('schedule', { id: POST, version: 1, accountId: account });
-  const upload = await call('upload', { base64: 'AAAA', mime: 'image/png' });
-  expect(schedule.code).toBeGreaterThanOrEqual(400);
-  expect(upload.code).toBeGreaterThanOrEqual(400);
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const upload = await call('upload', { base64: png, mime: 'image/png', filename: 'synthetic.png' });
+  expect(schedule.code).toBe(503);
+  expect(upload.code).toBe(503);
   expect(upstream).toHaveBeenCalled();
   expect(mutating()).toEqual([]);
   expect(m.directWrite).not.toHaveBeenCalled();
