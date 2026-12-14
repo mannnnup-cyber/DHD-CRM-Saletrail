@@ -15,7 +15,8 @@ export default function ContentPackImport({accounts,items,onChanged,onOpenDraft}
   const [selection,setSelection]=useState<PackSelection|null>(null),[map,setMap]=useState<Record<string,string>>({}),[preview,setPreview]=useState<any>(null),[result,setResult]=useState<any>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[confirm,setConfirm]=useState<Record<string,boolean>>({}),[local,setLocal]=useState<Record<string,string>>({});
   const [pendingId,setPendingId]=useState<string|null>(null);const manifestFile=useRef<File|null>(null),images=useRef<File[]>([]);
-  useEffect(()=>()=>{[...Object.values(selection?.shaPreviews||{}),...Object.values(local)].forEach(url=>{try{URL.revokeObjectURL(url);}catch{/* not available */}});},[]);
+  const urls=useRef<string[]>([]);urls.current=[...Object.values(selection?.shaPreviews||{}),...Object.values(local)];
+  useEffect(()=>()=>{new Set(urls.current).forEach(url=>{try{URL.revokeObjectURL(url);}catch{/* not available */}});},[]);
   async function guarded(task:()=>Promise<void>){if(busy)return;setBusy(true);setError('');setNotice('');try{await task();}catch(e){setError(e instanceof Error?e.message:'Request failed.');}finally{setBusy(false);}}
   const byPlatform=(platform:string)=>accounts.filter(a=>a.platform===platform);
   async function load(){if(!manifestFile.current)return;const next=await readPackSelection(manifestFile.current,images.current);setSelection(next);setPreview(null);setResult(null);setConfirm({});setPendingId(null);setLocal(prev=>({...prev,...next.shaPreviews}));}

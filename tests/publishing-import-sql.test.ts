@@ -105,6 +105,10 @@ it('denies reps, non-members and cross-workspace use; isolates identical pack id
  expect((await status(manager,pack)).items).toHaveLength(12);expect((await status(otherManager,pack,null,other)).items).toHaveLength(1);
  expect((await query('select workspace_id from social_posts where id=$1',[c.results[0].draftId]))[0].workspace_id).toBe(other);
 });
+it('an impossible proposedAt blocks only that item instead of aborting the import',async()=>{
+ const pack=fresh(),items=twelve();items[5].proposedAt='2026-99-99T00:00:00.000Z';
+ const r=await importPack(items,{pack});expect(r.counts).toMatchObject({created:11,blocked:1});expect(r.results[5]).toMatchObject({status:'blocked',code:'invalid_item'});
+});
 it('partial imports return independent per-item results (unmapped, foreign account, invalid)',async()=>{
  const pack=fresh(),items=twelve();items[0].accountId=null;items[1].accountId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';items[2].caption='';items[3].platform='facebook';items[3].accountId=ig;
  const r=await importPack(items,{pack});expect(r.counts).toMatchObject({created:8,blocked:4,conflict:0});

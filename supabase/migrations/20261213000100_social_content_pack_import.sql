@@ -59,7 +59,11 @@ begin
    or v_item->>'proposedAt' is not null and v_item->>'proposedAt' !~ '^\d{4}-\d{2}-\d{2}T' then
    v_results:=v_results||jsonb_build_array(jsonb_build_object('postId',v_post,'variantId',v_variant,'status','blocked','code','invalid_item','reason','Item content failed validation.')); continue;
   end if;
-  v_proposed:=(v_item->>'proposedAt')::timestamptz;
+  begin
+   v_proposed:=(v_item->>'proposedAt')::timestamptz;
+  exception when others then
+   v_results:=v_results||jsonb_build_array(jsonb_build_object('postId',v_post,'variantId',v_variant,'status','blocked','code','invalid_item','reason','Proposed time is not a valid timestamp.')); continue;
+  end;
   if v_item->>'accountId' is null or v_item->>'accountId' !~ v_uuid then
    v_results:=v_results||jsonb_build_array(jsonb_build_object('postId',v_post,'variantId',v_variant,'status','blocked','code','account_unmapped','reason','Map this destination to an accessible '||v_platform||' account.')); continue;
   end if;
