@@ -1,5 +1,9 @@
 # Task Board — FollOps
 
+## WP-SOCIAL-01 — Content Studio port — 2026-12-13
+
+Review: branch `feat/content-studio-refresh` (draft PR #38) holds BB-01..07 on master `e0c4c55`; tsc, 706 tests and build pass; independent QA and security review PASS with no blocker (pre-apply decisions recorded in `docs/BRIGHTBEAN-CONTENT-STUDIO-DELIVERY.md`, notably user-deletion foreign keys). Not merged, migrated or deployed. Next: WP-SOCIAL-02 importer (needs this branch), then owner-gated WP-SOCIAL-03.
+
 ## WooCommerce webhook/auth repair — 2026-12-06
 
 Review: strict non-writing WooCommerce setup ping, raw HMAC, fresh owner/manager API access and authenticated UI implemented locally. Full642 tests, TypeScript and build PASS; independent review tracked in `docs/WOOCOMMERCE-WEBHOOK-AUTH-REPAIR.md`. Not pushed or deployed. Hosting Cloudflare403 remains externally blocked; real order sync requires automation/backfill approval. No hosted data or settings changed.

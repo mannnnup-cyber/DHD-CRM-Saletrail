@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-13 — WP-SOCIAL-01: Content Studio ported onto current master (branch `feat/content-studio-refresh`, draft PR, not merged or deployed)
+
+- **What:** BB-01..BB-07 of `feat/brightbean-content-studio` (`d38b7e7`, `6ac7bac`, `ca8d86d`, `40429fc`, `3bbeb8a`, `c38d741`, `7315ec2`) cherry-picked onto master `e0c4c55`: authenticated readiness, workspace drafts, revisions, owner approval, per-destination idempotent claims, calendar and delivery verification, brand/campaign/AI drafting, analytics, additive migration `20261018000100_brightbean_content_studio.sql` (authored, **not applied**).
+- **Conflicts:** none in source. `docs/context/*` conflicts resolved to master's text and the Studio notes re-added here; the branch-only `vercel.json` deployment guard and BB-08 docs were not taken.
+- **Added:** `tests/publishing-not-ready.test.ts` proving the Studio fails closed with an actionable 503 and no write or provider mutation while the 13 tables and 6 functions are absent (today's hosted state).
+- **Gates:** `SOCIAL_PUBLISHING_WRITES_ENABLED` and `SOCIAL_AI_ENABLED` remain default off. No hosted, provider, credential or message change.
+- **Verification:** `tsc --noEmit` clean; full suite 706/706 across 44 files (full git history present, so `settings-scope` passes); `npm run build` passes. Real-PostgreSQL SQL tests (PGlite) are local evidence, not hosted Auth/PostgREST proof. GitNexus was unavailable; scope checked with `git diff/status`.
+- **Release gates (unchanged):** verified backup and native Postgres connection, approved migration on an isolated project first, hosted role/RLS tests, one owner-authorized live post (WP-SOCIAL-03). The Studio migration timestamp (20261018) sorts before master's `20261021172932`: apply the approved SQL explicitly, not by CLI auto-ordering.
+
 Entries are newest first. Each entry covers a development session or sprint.
 
 ## 2026-12-10 — Re-link phone for a connected-but-silent WhatsApp session (branch `feat/whatsapp-relink`)
