@@ -11,6 +11,13 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-13 — WP-SOCIAL-02: draft-only content-pack importer (branch `feat/content-pack-import`, local only, not pushed/migrated/deployed)
+
+- **What:** owner/manager can select a `dhd-content-pack/1` manifest and images, map Instagram/Facebook accounts from readiness metadata, preview twelve rows (local image, full caption text, alt, destination, proposed Jamaica time labelled "proposed — not scheduled", stale flag) and import unapproved media-less drafts. No upload, approval, schedule or provider write.
+- **Added:** `src/lib/publishing/{contentPack,importer}.ts`, `src/components/ContentPackImport.tsx`, publishing actions `import_preview|import_commit|import_status` (no new `api/*.ts`), migration `20261213000100_social_content_pack_import.sql` (2 tables, 2 functions, approval-requires-media trigger), tests `content-pack*.test.*`, `publishing-import-sql.test.ts`. Plan: `docs/work-packets/planning/WP-SOCIAL-02-DRAFT-IMPORTER.md`.
+- **Changed:** `store.ts` rpc error mapping (+2), `server.ts` (+3 actions), `client.ts` (append), `ContentStudio.tsx` (Import pack tab, approve hidden for media-less imported drafts).
+- **Gates:** hosted migration, media upload (WP-SOCIAL-02b), live publication remain owner-gated and unperformed; write gate unchanged. GitNexus unavailable; callers mapped by grep.
+
 ## 2026-12-10 — Re-link phone for a connected-but-silent WhatsApp session (branch `feat/whatsapp-relink`)
 
 - **Evidence:** Evolution reported `open` and the CRM webhook was healthy (Supabase inserts returned 201), but no `messages.upsert` events arrived for hours (newest stored message stuck on Dec 9). Redeploying Evolution reconnected it but replayed only a few old messages, so the session was stale. The old amber button only re-registered the webhook, and Reconnect just closed because the state was `open`.
