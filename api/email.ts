@@ -851,7 +851,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const contactId = supabase ? await resolveContact(supabase, { name: leadName, email: email.from_email, source: 'WEBSITE' }) : null;
 
         if (contactId) {
-          await supabase.from('emails').update({ contact_id: contactId }).eq('id', emailId);
+          // Fill-only: an email already linked to a contact is never re-pointed (WP-F4).
+          await supabase.from('emails').update({ contact_id: contactId }).eq('id', emailId).is('contact_id', null);
         }
 
         if (!existingLead) {

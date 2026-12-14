@@ -135,6 +135,30 @@ export interface ResolveInput {
 }
 
 /**
+ * Per-process serialisation of resolves that share an identifier, so a burst of
+ * concurrent webhooks for the same new person creates ONE contact instead of
+ * several (check-then-insert race). LIMIT: this is warm-process only; separate
+ * serverless instances can still race, and a global unique constraint is rejected
+ * by policy. Any resulting duplicates surface later as `ambiguous`, never merged.
+ */
+const identityTails = new Map<string, Promise<unknown>>();
+async function withIdentityLock<T>(keys: string[], fn: () => Promise<T>): Promise<T> {
+  let waited: Array<Promise<unknown> | undefined>;
+  do {
+    waited = keys.map(k => identityTails.get(k));
+    await Promise.all(waited.map(p => p?.catch(() => undefined)));
+  } while (keys.some((k, i) => identityTails.get(k) !== waited[i]));
+  const run = fn();
+  const tail = run.catch(() => undefined);
+  keys.forEach(k => identityTails.set(k, tail));
+  try {
+    return await run;
+  } finally {
+    keys.forEach(k => { if (identityTails.get(k) === tail) identityTails.delete(k); });
+  }
+}
+
+/**
  * Find the single existing contact for an email and/or phone (filling empty
  * fields on it), or create one. Ambiguity and lookup failure never create or
  * modify anything.
@@ -143,6 +167,11 @@ export async function resolveContactIdentity(sb: any, opts: ResolveInput): Promi
   const emailLower = normalizeEmail(opts.email || '');
   const phoneNorm = phoneIdentity(opts.phone || '');
   if (!emailLower && !phoneNorm) return { status: 'no_identifier' };
+  const keys = [emailLower && `e:${emailLower}`, phoneNorm && `p:${phoneNorm}`].filter(Boolean) as string[];
+  return withIdentityLock(keys, () => resolveLocked(sb, opts, emailLower, phoneNorm));
+}
+
+async function resolveLocked(sb: any, opts: ResolveInput, emailLower: string, phoneNorm: string): Promise<ResolveOutcome> {
 
   let lookup: CandidateLookup;
   try {

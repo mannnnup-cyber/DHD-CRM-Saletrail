@@ -44,4 +44,16 @@ describe('contact identity wiring (WP-F4)', () => {
     expect(src.match(/findContactByPhone\(/g)?.length).toBe(2);
     expect(src).not.toMatch(/phone_normalized\.ilike\.%\$\{callerAsPhone/);
   });
+
+  // Guards: a re-run of lead conversion re-pointing an already-linked email (and so its rep-scoped
+  // inbox visibility) to a different contact.
+  it('email contact linking is fill-only (never overwrites an existing contact_id)', () => {
+    expect(read('api/email.ts')).toMatch(/update\(\{ contact_id: contactId \}\)\.eq\('id', emailId\)\.is\('contact_id', null\)/);
+  });
+  // Guards: the WhatsApp message/call/GSM writers overwriting an existing association.
+  it('WhatsApp messages are idempotent on provider id and GSM calls never overwrite an existing row', () => {
+    const src = read('api/whatsapp.ts');
+    expect(src).toMatch(/\.eq\('provider_message_id', messageId\)/);
+    expect(src).toMatch(/onConflict: 'phone_normalized,called_at', ignoreDuplicates: true/);
+  });
 });

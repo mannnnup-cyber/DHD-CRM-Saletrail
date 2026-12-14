@@ -33,17 +33,28 @@ it('unrelated WhatsApp behavior stays unchanged apart from explicit private log/
  // WP-F4 reviewed change: inbound-message and call contact resolution take the phone from
  // personal JIDs only (phoneFromChatId: no @lid/group/broadcast) through the shared resolver.
  // Everything else in the webhook callback must still equal the baseline.
+ const ws=(t:string)=>t.replace(/\s+/g,' ').trim();
  const f4=(text:string)=>text
   .replace(/const contactId = \(isInbound && phone && supabase !== null\)(\s+)\? await resolveContact\(supabase, \{ name: senderName \|\| phone, phone, source: 'WHATSAPP' \}\)/,"const contactPhone = isInbound ? phoneFromChatId(chatId) : '';$1const contactId = (contactPhone && supabase !== null)$1? await resolveContact(supabase, { name: senderName || contactPhone, phone: contactPhone, source: 'WHATSAPP' })")
   .replace(/const chatPhone = callChatId\.replace\(\/@\[a-z\.\]\+\$\/, ''\);(\s+)const contactResult = await resolveContact\(supabase, \{ phone: chatPhone, name: callChatId, source: 'WHATSAPP' \}\);/,"const chatPhone = phoneFromChatId(callChatId);$1const contactResult = chatPhone ? await resolveContact(supabase, { phone: chatPhone, name: callChatId, source: 'WHATSAPP' }) : null;");
  expect(f4(old.callback)).not.toBe(old.callback);
- const ws=(t:string)=>t.replace(/\s+/g,' ');expect(ws(now.callback)).toBe(ws(f4(old.callback)));
+ const f4Cases:Record<string,[string,string]>={
+  addGSMCall:["if (phoneNorm) { const { data: contact } = await supabase .from('contacts') .select('id, name') .eq('phone_normalized', phoneNorm) .maybeSingle(); if (contact) { contactId = contact.id; contactName = contact.name || null; } }","const gsmContact = await findContactByPhone(supabase, String(phoneNumber), 'gsm'); if (gsmContact) { contactId = gsmContact.id; contactName = gsmContact.name; }"],
+  addWhatsAppCall:["const { data: contact } = await supabase .from('contacts') .select('id, name') .or(`phone.ilike.%${callerAsPhone.slice(-9)}%,phone_normalized.ilike.%${callerAsPhone.slice(-9)}%`) .limit(1) .maybeSingle(); if (contact) { contactId = contact.id; contactName = contact.name; }","const matched = await findContactByPhone(supabase, callerAsPhone, 'whatsapp-call'); if (matched) { contactId = matched.id; contactName = matched.name; }"],
+ };
+ expect(ws(now.callback)).toBe(ws(f4(old.callback)));
  // Only the reviewed F1 send/proxy, safe attachment projection, and literal
  // bounded search cases may differ. All callbacks, settings, machine, text,
  // identity, label and call actions are still checked against the baseline.
- // addGSMCall/addWhatsAppCall: WP-F4 phone lookups now use the shared exact identity helper.
- const changed=new Set<string>(['sendAudio','sendFile','sendMedia','mediaProxy','messages','searchMessages','searchUnified','addGSMCall','addWhatsAppCall']);
- for(const[action,text]of old.cases)if(!changed.has(action))expect(now.cases.get(action),action).toBe(text);
+ const changed=new Set<string>(['sendAudio','sendFile','sendMedia','mediaProxy','messages','searchMessages','searchUnified']);
+ for(const[action,text]of old.cases)if(!changed.has(action)&&!f4Cases[action])expect(now.cases.get(action),action).toBe(text);
+ // WP-F4: addGSMCall / addWhatsAppCall are NOT exempt. Only the contact-lookup block may differ
+ // (exact replacement below); every other statement (upserts, interaction inserts, status/errors)
+ // must still equal the baseline, whitespace-insensitively.
+ for(const[action,[before,after]]of Object.entries(f4Cases)){
+  const o=ws(old.cases.get(action)!);expect(o,action).toContain(before);
+  expect(ws(now.cases.get(action)!),action).toBe(o.replace(before,after));
+ }
 });
 
 it('independent packet introduces no machine enforcement or registry dependency',()=>{for(const file of ['api/whatsapp.ts','api/recordings.ts','src/lib/integrations/provider-projection.ts'])expect(current(file)).not.toMatch(/FOLLOPS_(COMPANION_CREDENTIALS|WHATSAPP_WEBHOOKS)|companionActor|providerWebhook|outboundWebhookSecret|machine-server/);expect(current('api/recordings.ts')).toContain('maxFileSize: 500 * 1024 * 1024');});

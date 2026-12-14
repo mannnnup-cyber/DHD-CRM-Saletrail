@@ -129,20 +129,27 @@ export async function syncWooOrders(
         continue;
       }
       const mapped = mapWooOrderToRow(o);
-      const contactId =
-        mapped.customer_email || mapped.customer_phone
-          ? await resolveContact(sb, {
+      // An order already linked to a customer is NEVER re-pointed by a re-sync or a
+      // webhook replay (the billing email/phone may since belong to someone else).
+      // If the lookup fails we do not guess either: the order is saved without a link
+      // change and the existing association is preserved by the upsert.
+      const prior = await sb.from('woo_orders').select('contact_id').eq('woo_order_id', String(mapped.woo_order_id));
+      const linkedBefore: string | undefined = prior?.error ? undefined : (prior?.data || []).find((r: any) => r?.contact_id)?.contact_id;
+      const contactId: string | null = linkedBefore
+        ? linkedBefore
+        : prior?.error || !(mapped.customer_email || mapped.customer_phone)
+          ? null
+          : await resolveContact(sb, {
               name: mapped.customer_name || 'WooCommerce Customer',
               email: mapped.customer_email || undefined,
               phone: mapped.customer_phone || undefined,
               company: o.billing?.company || undefined,
               source: 'WOOCOMMERCE',
-            })
-          : null;
+            });
 
-      // Only send contact_id when we have one, so a re-sync never unlinks an order.
+      // Only send contact_id for a NEW link, so a re-sync never unlinks or reassigns an order.
       const row: Record<string, any> = { ...mapped, synced_at: new Date().toISOString() };
-      if (contactId) row.contact_id = contactId;
+      if (contactId && !linkedBefore) row.contact_id = contactId;
 
       const saved = await upsertWooOrder(sb, row);
       if (!saved.ok) {
