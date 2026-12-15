@@ -2,16 +2,13 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import * as cheerio from 'cheerio';
 import { editContact } from '../src/lib/contacts/edit-server.js';
+import { normalizePhone, resolveContactIdentity, searchPattern, type ResolveOutcome } from '../src/lib/contacts/identity.js';
 
 const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
 const _key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
 const supabase = _url && _key ? createClient(_url, _key) : null;
 
-function normalizePhone(raw: string): string {
-  const digits = (raw || '').replace(/[^\d]/g, '');
-  return digits.length > 10 ? digits.slice(-10) : digits;
-}
-
+// Shared identity resolver (WP-F4). Ambiguity is surfaced, never guessed or merged.
 async function resolveContact(opts: {
   name: string;
   email?: string;
@@ -19,29 +16,9 @@ async function resolveContact(opts: {
   source: string;
   company?: string;
   notes?: string;
-}): Promise<{ id: string; created: boolean } | null> {
-  if (!supabase) return null;
-  const emailLower = (opts.email || '').toLowerCase().trim();
-  const phoneNorm  = normalizePhone(opts.phone || '');
-  const filters: string[] = [];
-  if (emailLower) filters.push(`email.ilike.${emailLower}`);
-  if (phoneNorm)  filters.push(`phone_normalized.eq.${phoneNorm}`);
-  if (filters.length > 0) {
-    const { data: existing } = await supabase.from('contacts').select('id, email, phone, phone_normalized, company, sources').or(filters.join(',')).limit(1).maybeSingle();
-    if (existing) {
-      const updates: Record<string, any> = {};
-      if (emailLower && !existing.email)            updates.email = emailLower;
-      if (phoneNorm  && !existing.phone_normalized) { updates.phone_normalized = phoneNorm; if (opts.phone) updates.phone = opts.phone; }
-      if (opts.company && !existing.company)        updates.company = opts.company;
-      const existingSources: string[] = existing.sources || [];
-      if (opts.source && !existingSources.includes(opts.source)) updates.sources = [...existingSources, opts.source];
-      if (Object.keys(updates).length > 0) await supabase.from('contacts').update(updates).eq('id', existing.id);
-      return { id: existing.id, created: false };
-    }
-  }
-  const { data, error } = await supabase.from('contacts').insert({ name: opts.name || 'Unknown', email: emailLower || null, phone: opts.phone || null, phone_normalized: phoneNorm || null, company: opts.company || null, notes: opts.notes || null, source: opts.source, sources: [opts.source], status: 'NEW' }).select('id').single();
-  if (error) { console.error('[contacts] insert error:', error.message); return null; }
-  return { id: data.id, created: true };
+}): Promise<ResolveOutcome> {
+  if (!supabase) return { status: 'error' };
+  return resolveContactIdentity(supabase, opts);
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -80,8 +57,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const body = req.body || {};
     if (!body.email && !body.phone) return res.status(400).json({ error: 'email or phone required' });
     const result = await resolveContact({ name: body.name || 'Unknown', email: body.email, phone: body.phone, source: body.source || 'MANUAL', company: body.company });
-    if (!result) return res.status(500).json({ error: 'Resolution failed' });
-    return res.status(200).json(result);
+    if (result.status === 'ambiguous') {
+      // Unauthenticated route: report only that review is needed, never candidate ids or PII.
+      return res.status(409).json({ status: 'ambiguous', candidateCount: result.candidates.length, error: 'Multiple contacts match; human review required. Nothing was linked, created or merged.' });
+    }
+    if (result.status === 'matched' || result.status === 'created') return res.status(200).json({ id: result.id, created: result.status === 'created' });
+    if (result.status === 'no_identifier') return res.status(400).json({ error: 'A usable email or phone (7-15 digits) is required' });
+    return res.status(500).json({ error: 'Resolution failed' });
   }
 
   if (action === 'update' && id && req.method === 'POST') {
@@ -108,7 +90,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const errors: string[] = [];
     for (const lead of leads) {
       const result = await resolveContact({ name: lead.name, email: lead.email, phone: lead.phone, company: lead.company, source: 'MANUAL', notes: lead.notes });
-      if (result) {
+      if (result.status === 'matched' || result.status === 'created') {
         await supabase.from('leads').update({ contact_id: result.id }).eq('id', lead.id);
         migrated++;
       } else {
@@ -133,19 +115,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const email = (req.query.email as string || '').trim();
     const phone = (req.query.phone as string || '').trim();
     if (!email && !phone) return res.status(400).json({ error: 'email or phone required' });
-    const filters: string[] = [];
-    if (email) filters.push(`customer_email.ilike.%${email}%`);
+    if (email.length > 254 || phone.length > 40) return res.status(400).json({ error: 'email or phone too long' });
+    if (email.includes('*')) return res.status(200).json({ orders: [] }); // unescapable wildcard, see searchPattern
+    // Separate parameterised queries merged in code: user input never enters a PostgREST
+    // .or() filter string (filter injection) and LIKE metacharacters are escaped.
+    const cols = 'id, woo_order_id, status, total_amount, currency, customer_name, customer_email, customer_phone, line_items, created_at, contact_id';
+    const queries: any[] = [];
+    if (email) queries.push(supabase.from('woo_orders').select(cols).ilike('customer_email', searchPattern(email)).order('created_at', { ascending: false }).limit(30));
     if (phone) {
       const normalized = phone.replace(/\D/g, '').slice(-10);
-      filters.push(`customer_phone.ilike.%${normalized}%`);
+      if (normalized) queries.push(supabase.from('woo_orders').select(cols).ilike('customer_phone', searchPattern(normalized)).order('created_at', { ascending: false }).limit(30));
     }
-    const { data, error } = await supabase
-      .from('woo_orders')
-      .select('id, woo_order_id, status, total_amount, currency, customer_name, customer_email, customer_phone, line_items, created_at, contact_id')
-      .or(filters.join(','))
-      .order('created_at', { ascending: false })
-      .limit(30);
-    if (error) return res.status(500).json({ error: error.message });
+    if (queries.length === 0) return res.status(400).json({ error: 'email or phone required' });
+    const results = await Promise.all(queries);
+    const failed = results.find((r: any) => r.error);
+    if (failed) return res.status(500).json({ error: failed.error.message });
+    const merged = new Map<string, any>();
+    for (const r of results) for (const row of r.data || []) merged.set(row.id, row);
+    const data = [...merged.values()].sort((x, y) => String(y.created_at).localeCompare(String(x.created_at))).slice(0, 30);
     return res.status(200).json({ orders: data || [] });
   }
 
@@ -180,12 +167,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const q = (req.query.search as string || '').trim();
     const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
     if (!q) return res.status(400).json({ error: 'search required' });
-    const { data, error } = await supabase
-      .from('contacts')
-      .select('id, name, company, email, phone, contact_type')
-      .or(`name.ilike.%${q}%,company.ilike.%${q}%,email.ilike.%${q}%`)
-      .limit(limit);
-    if (error) return res.status(500).json({ error: error.message });
+    // `*` is an unescapable PostgREST wildcard; a literal-`*` search can match nothing meaningful.
+    if (q.includes('*')) return res.status(200).json({ contacts: [] });
+    if (q.length > 200) return res.status(400).json({ error: 'search too long' });
+    // One parameterised query per column (no .or() string built from user input), merged by id.
+    const pattern = searchPattern(q);
+    const results = await Promise.all(['name', 'company', 'email'].map(col =>
+      supabase!.from('contacts').select('id, name, company, email, phone, contact_type').ilike(col, pattern).limit(limit)));
+    const failed = results.find(r => r.error);
+    if (failed) return res.status(500).json({ error: failed.error!.message });
+    const merged = new Map<string, any>();
+    for (const r of results) for (const row of r.data || []) if (merged.size < limit) merged.set(row.id, row);
+    const data = [...merged.values()];
     return res.status(200).json({ contacts: data || [] });
   }
 
