@@ -79,29 +79,6 @@ FOLLOPS_TEST_PG_URL=postgres://postgres@127.0.0.1:54329/postgres npx vitest run 
 runuser -u postgres -- /usr/lib/postgresql/16/bin/pg_ctl -D "$D/data" -m fast stop && rm -rf "$D"
 ```
 
-Recorded run (2026-12-14, ): 13/13 pass.
-- Case 1 (16 and 8 simultaneous identical imports, distinct request ids): exactly 12 posts, 12 map rows, 12 distinct draft ids shared by all callers, 16 (resp. 8) run rows, 0 orphan posts, 0 errors, exactly one caller reports `created:12` and the rest `unchanged:12`.
-- Case 2 (16 and 8 simultaneous, same request id): 12 map rows, 12 draft ids, exactly 1 run row, 0 errors, all callers receive the same result (replay).
-- Case 3a (two connections, different changed content, baseVersion 1): one `updated`, the other `conflict/revision_changed`, draft at version 2 with 2 revisions. Case 3b (identical change): one `updated`, one `unchanged`, version bumped once.
-- Case 4 (10 rounds, import vs manual edit): never silently overwritten. If the edit commits first the import returns `draft_edited` and the human text stays; if the import commits first the stale edit fails with `social_revision_conflict`. Observed split varied by run (7 edit-first/3 import-first in one run, 10/0 in the next).
-- Mutation proofs on in-memory scratch copies (committed SQL untouched), 16 simultaneous callers: removing BOTH the pack advisory lock and the ON CONFLICT cleanup fails with `social_import_map_pkey` unique violations surfaced to callers; removing the pack lock with the SAME request id fails with `social_import_runs_workspace_id_request_id_key` unique violations. The unmutated copy passes.
-- Honest limits: removing ONLY the ON CONFLICT clause does not fail (the pack lock already serialises racers, so that cleanup is unreachable defence-in-depth); removing ONLY the pack lock with distinct request ids does not fail (ON CONFLICT cleanup absorbs the race for map rows); removing ONLY the per-draft advisory lock does not fail (`FOR UPDATE` on the draft row already yields one CAS winner). Those are asserted as such in the test. No migration bug was found.
-- Not covered: hosted Supabase/PgBouncer behaviour, role/RLS on the hosted project, load beyond 16 connections.
-
-## Real multi-connection concurrency proof (native PostgreSQL, local only)
-
-`tests/publishing-import-concurrency.pg.test.ts` runs the REAL migrations on a throwaway native PostgreSQL server. Each call is a separate `psql` process (separate backend; no driver dependency added). A session advisory-lock barrier holds all N workers until N backends are confirmed blocked in `pg_locks`, then releases them together. It is **skipped** unless `FOLLOPS_TEST_PG_URL` is set, so default `npx vitest run` and CI are unaffected. The URL must be a superuser on a disposable server (the test creates and drops its own `follops_imp_*` databases and, if missing, the `anon`/`authenticated`/`service_role` roles).
-
-Run locally (non-root user required for the server; adjust paths):
-
-```
-D=$(mktemp -d) && chown postgres "$D" && chmod 755 "$D"
-runuser -u postgres -- /usr/lib/postgresql/16/bin/initdb -D "$D/data" -A trust
-runuser -u postgres -- /usr/lib/postgresql/16/bin/pg_ctl -D "$D/data" -o "-p 54329 -k $D -c listen_addresses=127.0.0.1" -l "$D/log" -w start
-FOLLOPS_TEST_PG_URL=postgres://postgres@127.0.0.1:54329/postgres npx vitest run tests/publishing-import-concurrency.pg.test.ts
-runuser -u postgres -- /usr/lib/postgresql/16/bin/pg_ctl -D "$D/data" -m fast stop && rm -rf "$D"
-```
-
 Recorded run (2026-12-14, PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu): 13/13 pass.
 - Case 1 (16 and 8 simultaneous identical imports, distinct request ids): exactly 12 posts, 12 map rows, 12 distinct draft ids shared by all callers, 16 (resp. 8) run rows, 0 orphan posts, 0 errors, exactly one caller reports `created:12` and the rest `unchanged:12`.
 - Case 2 (16 and 8 simultaneous, same request id): 12 map rows, 12 draft ids, exactly 1 run row, 0 errors, all callers receive the same result (replay).
