@@ -107,3 +107,17 @@ Independent QA and security reviews of `f3cbb2c`: PASS, no blocker.
 - **Pre-existing, out of scope (security should-fix):** `api/contacts.ts` actions (resolve, orders, search, mergeContacts, update, linkOrder, enrichment) are unauthenticated with CORS `*`, and orders/search return customer PII. Needs its own authentication packet with security review (see Stage 2 note on `api/crm.ts`).
 - **Low:** `api/whatsapp.ts:1277/1309` quote search patterns inline with `JSON.stringify`; a shared helper would be sturdier. `edit-server.ts` collision check leaves `*` unescaped (false 409 only).
 - **Concurrency:** the identity lock is per-process; cross-instance races can create duplicates that later surface as `ambiguous`. A database constraint is rejected by policy.
+
+## Review outcome at 2e0e1c8 and residual risks (2026-12-15)
+
+Independent QA (809 tests, tsc, build verified) and security reviews: PASS, no blocker. Residual risks to be aware of before release:
+
+- **7-digit input is always treated as Jamaican (+1876)** (`identity.ts:76`, legacy 7-digit key at `:80`). Acceptable for DHD's Jamaica-centred customer base, but a non-Jamaican contact entered as a bare 7-digit local number can auto-match, link to and fill a Jamaican contact with the same last 7 digits. Mitigation option if this is unacceptable: route 7-digit input to review unless the source is known to be Jamaican.
+- **Bare 11-digit `1876xxxxxxx` is read as Jamaican**, although `187…` is also a valid Chinese mobile prefix.
+- `+8765550100` (no leading 1) mismatches `18765550100`: over-blocks only, safe.
+- GSM and whatsapp-call callers pass bare digits, so non-Jamaican callers stay unlinked for review (conservative).
+- **One-time review spike:** legacy contacts without a raw `phone` become `country_unverified` and go to review instead of auto-linking. A backfill needs owner authorisation.
+- Unknown-country contacts with identical bare digits count as the same (documented convention).
+- Read-side last-10 uses remain, none of which link or create records: `api/contacts.ts` `searchOrders` (:126), duplicate scoring (:257), enrichment conflict check (:365), `edit-server.ts:21`, `getInsights` on `cellular_calls` (`api/whatsapp.ts:2495`).
+- Pre-existing: `api/contacts.ts:586` stores `phone_normalized` as the full digit string (such rows never match the new keys); `api/whatsapp.ts:1186` queries `phone_normalized` with full JID digits (inbox display only).
+- Reviewer follow-up to verify before release: `api/whatsapp.ts:277,383` receive `+digits` from `phoneFromChatId`; confirm they only pass it through `parsePhone`/`resolveContactId` and never store it raw as `phone_normalized`.
