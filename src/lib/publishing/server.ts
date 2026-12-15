@@ -3,6 +3,7 @@ import { authorizePublishing, publishingProvider, projectPost, projectMedia, Pub
 import { rpc, membership, normalizeDraft, positiveVersion, listStore, readPost } from './store.js';
 import { uploadImage, schedulePost, deliveryCommand, recoverOperation } from './commands.js';
 import {generateContent,brandInput,campaignInput} from './ai.js';
+import {importPreview,importCommit,importStatus} from './importer.js';
 import {postAnalytics,attributionInput} from './analytics.js';
 
 export async function handlePublishing(req: VercelRequest, res: VercelResponse) {
@@ -10,11 +11,11 @@ export async function handlePublishing(req: VercelRequest, res: VercelResponse) 
   try {
     const caller = await authorizePublishing(req);
     const action = typeof req.query.action === 'string' ? req.query.action : 'readiness';
-    const methods: Record<string,string> = { readiness:'GET',media:'GET',mediaPreview:'GET',knownPost:'GET',store:'GET',detail:'GET',initialize:'POST',grant:'POST',revoke:'POST',save:'POST',submit:'POST',approve:'POST',reject:'POST',upload:'POST',schedule:'POST',cancel:'POST',reconcile:'POST',recover:'POST',brand:'POST',campaign:'POST',ai:'POST',analytics:'GET',report:'GET',attribution:'POST' };
+    const methods: Record<string,string> = { readiness:'GET',media:'GET',mediaPreview:'GET',knownPost:'GET',store:'GET',detail:'GET',initialize:'POST',grant:'POST',revoke:'POST',save:'POST',submit:'POST',approve:'POST',reject:'POST',upload:'POST',schedule:'POST',cancel:'POST',reconcile:'POST',recover:'POST',brand:'POST',campaign:'POST',ai:'POST',analytics:'GET',report:'GET',attribution:'POST',import_preview:'POST',import_commit:'POST',import_status:'GET' };
     if (!methods[action]) reject(400, 'Unknown publishing action.');
     if (req.method !== methods[action]) { res.setHeader('Allow', methods[action]); reject(405, `${methods[action]} required.`); }
     if (req.method !== 'GET' && req.headers['content-type']?.split(';')[0] !== 'application/json') reject(415, 'JSON required.');
-    const localOnly=['store','detail','grant','revoke','submit','approve','reject','brand','campaign','ai','report','attribution'].includes(action);
+    const localOnly=['store','detail','grant','revoke','submit','approve','reject','brand','campaign','ai','report','attribution','import_status'].includes(action);
     const provider:any = localOnly ? {workspace:id(process.env.BRIGHTBEAN_WORKSPACE_ID||DHD_WORKSPACE)} : await publishingProvider(caller.admin);
     if (action === 'readiness') return res.json({ success: true, workspace: { id: provider.workspace, name: provider.name, timezone: 'America/Jamaica' }, accounts: provider.accounts, permissions: provider.permissions, writesEnabled:process.env.SOCIAL_PUBLISHING_WRITES_ENABLED==='true',aiEnabled:process.env.SOCIAL_AI_ENABLED==='true',publicationVerified: false, warning: 'Connected metadata does not prove platform publication. FollOps approval does not prevent direct publishing in BrightBean Studio.' });
     if(action!=='initialize')await membership(caller,provider.workspace);
@@ -29,6 +30,9 @@ export async function handlePublishing(req: VercelRequest, res: VercelResponse) 
     if (!['media'].includes(action)) {
       const input = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
       if (action === 'initialize') { if (caller.role !== 'owner') reject(403,'Only an owner may initialize publishing.'); return res.json({success:true,result:await rpc(caller.admin,'social_command',{p_workspace:provider.workspace,p_actor:caller.actor,p_action:action,p_input:{accounts:provider.accounts.map((a:any)=>({id:a.id,platform:a.platform}))}})}); }
+      if (action === 'import_preview') return res.json(await importPreview(caller,provider,input));
+      if (action === 'import_commit') return res.json(await importCommit(caller,provider,input));
+      if (action === 'import_status') return res.json(await importStatus(caller,provider.workspace,req.query));
       if (action === 'upload') return res.json(await uploadImage(caller,provider,input));
       if (action === 'schedule') return res.json(await schedulePost(caller,provider,input));
       if (action === 'cancel' || action === 'reconcile') return res.json(await deliveryCommand(caller,provider,input,action));
