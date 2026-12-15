@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-15 — WP-SOCIAL-02b: explicit media upload/attach for imported drafts (branch `feat/content-pack-media`, local only, stacked on #40)
+
+- **What:** the existing gated `upload` action accepts `importRef` and verifies SHA-256/mime/size/dimensions against the import map before any claim; alt comes from the manifest; provenance is audited; same-checksum media is reused without a provider call; uncertain uploads are never re-sent; attach goes through the normal `save` revision flow (earlier approval invalid). UI: per-draft "Upload and attach image", sequential "Attach all", approval preview shows provider media id + sha256.
+- **Not changed:** no migration, no new `api/*.ts`, `SOCIAL_PUBLISHING_WRITES_ENABLED` default off, no real provider call, no hosted change. Alt delivery is reported, not claimed.
+
 ## 2026-12-13 — WP-SOCIAL-01: Content Studio ported onto current master (branch `feat/content-studio-refresh`, draft PR, not merged or deployed)
 
 - **What:** BB-01..BB-07 of `feat/brightbean-content-studio` (`d38b7e7`, `6ac7bac`, `ca8d86d`, `40429fc`, `3bbeb8a`, `c38d741`, `7315ec2`) cherry-picked onto master `e0c4c55`: authenticated readiness, workspace drafts, revisions, owner approval, per-destination idempotent claims, calendar and delivery verification, brand/campaign/AI drafting, analytics, additive migration `20261018000100_brightbean_content_studio.sql` (authored, **not applied**).
