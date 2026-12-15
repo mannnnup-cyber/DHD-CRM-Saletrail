@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 — Release order and integration plan (`docs/RELEASE-ORDER-2026-12.md`)
+
+- Documents branch stacking, overlaps, migration ordering, new dependencies (#38) and the cron trap; backed by a local trial merge of #39+#41+#38+#40+#42 (no source conflicts; 904 passed/13 skipped; tsc and build clean). Nothing merged or deployed.
+
 ## 2026-12-13 — Social media and WACRM reconciliation (docs only, branch `docs/social-media-wacrm-roadmap-2026-12-13`, PR #37)
 
 - **Added:** `docs/SOCIAL-WACRM-RECONCILIATION-2026-12-13.md` (status matrix, social gaps, independent WACRM review), `docs/context/DEVELOPMENT_ROADMAP.md` (unified roadmap, supersedes the Nov 2 roadmap that exists only on `docs/state-reconciliation-2026-11-02`), `docs/work-packets/planning/WP-SOCIAL-01-STUDIO-REFRESH.md`.
