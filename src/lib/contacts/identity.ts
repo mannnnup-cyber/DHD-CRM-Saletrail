@@ -40,26 +40,78 @@ export function normalizeEmail(raw: string): string {
 }
 
 /**
- * The phone key used for identity matching, or '' when the input cannot be a
- * phone number (too short, or longer than E.164 — e.g. a WhatsApp LID or group
- * id whose last 10 digits would otherwise be mistaken for a real number).
+ * Country-aware phone identity (WP-F4 policy, replaces last-10-digit matching).
+ *
+ *  - `full` is the E.164 digit string when the country is PROVABLE from the text:
+ *      * explicit international form (`+`, `00`, or a WhatsApp JID): the digits as given;
+ *      * Jamaica/NANP-876/658 (Jamaica is the home market): 7-digit local => 1876+d,
+ *        10-digit 876/658 => 1+d, 11-digit 1876/1658 => d.
+ *    No other country is inferred. A bare 10-digit number outside 876/658 (could be
+ *    NANP, India, ...), or an 11-digit 1xxx number outside 876/658 (could be a Chinese
+ *    mobile), has `full === null` (country unknown).
+ *  - `last10` stays the `contacts.phone_normalized` storage key (existing readers).
+ *  - `keys` are the phone_normalized values to query: last10, plus the 7-digit local
+ *    form for Jamaican numbers (legacy rows stored it that way).
  */
+export interface PhoneId {
+  digits: string;
+  full: string | null;
+  last10: string;
+  keys: string[];
+}
+const JAMAICA_AREA = /^(876|658)/;
+
+export function parsePhone(raw: string): PhoneId | null {
+  const text = String(raw || '').trim();
+  let digits = text.replace(/[^\d]/g, '');
+  const explicit = /^\+/.test(text) || /^00/.test(digits) && /^\s*(\+|00)/.test(text);
+  if (/^\s*00/.test(text)) digits = digits.replace(/^00/, '');
+  if (digits.length < MIN_PHONE_DIGITS || digits.length > MAX_PHONE_DIGITS) return null;
+  let full: string | null = null;
+  if (explicit) full = digits;
+  else if (digits.length === 7) full = `1876${digits}`;
+  else if (digits.length === 10 && JAMAICA_AREA.test(digits)) full = `1${digits}`;
+  else if (digits.length === 11 && digits[0] === '1' && JAMAICA_AREA.test(digits.slice(1))) full = digits;
+  const base = full ?? digits;
+  const last10 = base.length > 10 ? base.slice(-10) : base;
+  const keys = [last10];
+  if (full && full.startsWith('1') && JAMAICA_AREA.test(last10)) keys.push(last10.slice(3));
+  if (digits.length === 7 && !keys.includes(digits)) keys.push(digits);
+  return { digits, full, last10, keys: [...new Set(keys)] };
+}
+
+/** The phone_normalized key for a usable phone, or '' (too short, or longer than E.164 such as a LID). */
 export function phoneIdentity(raw: string): string {
-  const digits = (raw || '').replace(/[^\d]/g, '');
-  if (digits.length < MIN_PHONE_DIGITS || digits.length > MAX_PHONE_DIGITS) return '';
-  return normalizePhone(raw);
+  return parsePhone(raw)?.last10 || '';
+}
+
+export type PhoneVerdict = 'same' | 'country_mismatch' | 'country_unverified';
+
+/**
+ * Compare an incoming phone with a candidate row that shares its phone_normalized key.
+ *  - both countries known: equal => same, different => country_mismatch (shared last 10 only);
+ *  - candidate country unprovable (legacy last-10-only row, or raw `phone` missing /
+ *    contradicting phone_normalized) or incoming country unknown => country_unverified,
+ *    EXCEPT both unknown with identical raw digits (same entry convention) => same.
+ */
+export function comparePhones(incoming: PhoneId, row: { phone?: unknown }): PhoneVerdict {
+  const cand = typeof row?.phone === 'string' ? parsePhone(row.phone) : null;
+  if (!cand || cand.last10 !== incoming.last10) return 'country_unverified';
+  if (incoming.full && cand.full) return incoming.full === cand.full ? 'same' : 'country_mismatch';
+  if (!incoming.full && !cand.full && incoming.digits === cand.digits) return 'same';
+  return 'country_unverified';
 }
 
 /**
- * Phone from a WhatsApp JID/chat id, or '' when the id is not a personal phone
- * number JID. `@lid` ids are opaque and NOT phone numbers (CONTACT-001A: no
- * inference that PN and LID are equal); groups, broadcasts and newsletters are
- * not people.
+ * Phone from a WhatsApp JID/chat id, in explicit international form (`+<digits>`; JIDs always
+ * carry the country code), or '' when the id is not a personal phone-number JID. `@lid` ids are
+ * opaque and NOT phone numbers (CONTACT-001A: no inference that PN and LID are equal); groups,
+ * broadcasts and newsletters are not people.
  */
 export function phoneFromChatId(chatId: string): string {
   const match = /^([^@]+)@(s\.whatsapp\.net|c\.us)$/i.exec(String(chatId || '').trim());
-  if (!match) return '';
-  return /^\d+$/.test(match[1]) ? phoneIdentity(match[1]) : '';
+  if (!match || !/^\d+$/.test(match[1])) return '';
+  return parsePhone(`+${match[1]}`) ? `+${match[1]}` : '';
 }
 
 /** Escape LIKE metacharacters so a value is matched literally by ilike. */
@@ -75,6 +127,8 @@ export interface ContactCandidate {
   id: string;
   row: any;
   matchedOn: Array<'email' | 'phone'>;
+  /** Shares the phone key but the country is different or unprovable: human review, never a match. */
+  phoneReview?: Exclude<PhoneVerdict, 'same'>;
 }
 
 export type CandidateLookup =
@@ -90,7 +144,7 @@ export async function findContactCandidates(
   ids: { email?: string; phone?: string },
 ): Promise<CandidateLookup> {
   const emailLower = normalizeEmail(ids.email || '');
-  const phoneNorm = phoneIdentity(ids.phone || '');
+  const phone = parsePhone(ids.phone || '');
   const found = new Map<string, ContactCandidate>();
   const add = (row: any, via: 'email' | 'phone') => {
     if (!row?.id) return;
@@ -108,19 +162,32 @@ export async function findContactCandidates(
     if (error) return { ok: false };
     for (const row of data || []) if (normalizeEmail(String(row?.email || '')) === emailLower) add(row, 'email');
   }
-  if (phoneNorm) {
-    const { data, error } = await sb.from('contacts').select(CONTACT_COLUMNS).eq('phone_normalized', phoneNorm).limit(CANDIDATE_LIMIT);
+  if (phone) {
+    const { data, error } = await sb.from('contacts').select(CONTACT_COLUMNS).in('phone_normalized', phone.keys).limit(CANDIDATE_LIMIT);
     if (error) return { ok: false };
-    for (const row of data || []) if (row?.phone_normalized === phoneNorm) add(row, 'phone');
+    for (const row of data || []) {
+      if (!phone.keys.includes(String(row?.phone_normalized))) continue;
+      const verdict = comparePhones(phone, row);
+      if (verdict === 'same') add(row, 'phone');
+      else {
+        add(row, 'phone');
+        found.get(row.id)!.phoneReview = verdict;
+      }
+    }
   }
-  return { ok: true, candidates: [...found.values()] };
+  // A row linked ONLY by a last-10 collision with a PROVEN different country is a coincidence, not a
+  // candidate, once another contact matches the full international number exactly.
+  const all = [...found.values()];
+  const exactPhone = all.some(c => c.matchedOn.includes('phone') && !c.phoneReview);
+  const candidates = all.filter(c => !(exactPhone && c.phoneReview === 'country_mismatch' && c.matchedOn.length === 1));
+  return { ok: true, candidates };
 }
 
 export type ResolveOutcome =
   | { status: 'matched'; id: string }
   | { status: 'created'; id: string }
   /** Two or more contacts (or conflicting email/phone owners) — needs a human. */
-  | { status: 'ambiguous'; candidates: Array<{ id: string; matchedOn: Array<'email' | 'phone'> }> }
+  | { status: 'ambiguous'; candidates: Array<{ id: string; matchedOn: Array<'email' | 'phone'>; phoneReview?: 'country_mismatch' | 'country_unverified' }> }
   /** Neither a usable email nor a usable phone was supplied. */
   | { status: 'no_identifier' }
   | { status: 'error' };
@@ -181,8 +248,13 @@ async function resolveLocked(sb: any, opts: ResolveInput, emailLower: string, ph
   }
   if (!lookup.ok) return { status: 'error' };
 
-  if (lookup.candidates.length > 1) {
-    return { status: 'ambiguous', candidates: lookup.candidates.map(c => ({ id: c.id, matchedOn: c.matchedOn })) };
+  // More than one candidate, or any candidate that only shares the phone key with a different or
+  // unprovable country, is a human decision: nothing is linked, filled, created or merged.
+  if (lookup.candidates.length > 1 || lookup.candidates.some(c => c.phoneReview)) {
+    return {
+      status: 'ambiguous',
+      candidates: lookup.candidates.map(c => ({ id: c.id, matchedOn: c.matchedOn, ...(c.phoneReview ? { phoneReview: c.phoneReview } : {}) })),
+    };
   }
 
   if (lookup.candidates.length === 1) {
@@ -249,7 +321,7 @@ export async function findContactByPhone(
     return null;
   }
   if (!lookup.ok || lookup.candidates.length === 0) return null;
-  if (lookup.candidates.length > 1) {
+  if (lookup.candidates.length > 1 || lookup.candidates.some(c => c.phoneReview)) {
     console.warn(`[contacts] ${channel}: ambiguous phone (${lookup.candidates.length} candidates); left unlinked for review`);
     return null;
   }

@@ -29,6 +29,7 @@ vi.mock('@supabase/supabase-js', () => {
         order: () => q,
         or() { throw new Error('.or() with an interpolated filter string must not be used'); },
         ilike(col: string, pattern: string) { h.calls.push(`${table}.ilike.${col}=${pattern}`); const r = rx(pattern); preds.push(x => r.test(String(x[col] ?? ''))); return q; },
+        in(col: string, vals: any[]) { h.calls.push(`${table}.in.${col}=${vals.join('|')}`); preds.push(x => vals.includes(x[col])); return q; },
         eq(col: string, v: any) { h.calls.push(`${table}.eq.${col}=${v}`); preds.push(x => x[col] === v); return q; },
         limit(n: number) { max = n; return q; },
         then(resolve: any) { resolve(run()); },
@@ -61,8 +62,8 @@ beforeEach(() => {
   h.calls.length = 0;
   h.tables = {
     contacts: [
-      { id: 'victim', name: 'Victim', company: 'Corp', email: 'victim@corp.com', phone_normalized: '8760000000', sources: [] },
-      { id: 'ada', name: 'Ada', company: 'Analytical', email: 'Ada@Example.com', phone_normalized: '8765550100', sources: ['CRM'] },
+      { id: 'victim', name: 'Victim', company: 'Corp', email: 'victim@corp.com', phone: '8760000000', phone_normalized: '8760000000', sources: [] },
+      { id: 'ada', name: 'Ada', company: 'Analytical', email: 'Ada@Example.com', phone: '8765550100', phone_normalized: '8765550100', sources: ['CRM'] },
     ],
     woo_orders: [
       { id: 'o1', customer_email: 'ada@example.com', customer_phone: '8765550100', created_at: '2026-01-01' },
@@ -87,7 +88,7 @@ describe('POST /api/contacts?action=resolve', () => {
   });
   // Guards: first-match-wins; no id/PII leak on this unauthenticated route.
   it('returns 409 ambiguous without candidate ids or creating anything', async () => {
-    h.tables.contacts.push({ id: 'ada2', name: 'Ada Two', email: 'other@x.com', phone_normalized: '8765550100', sources: [] });
+    h.tables.contacts.push({ id: 'ada2', name: 'Ada Two', email: 'other@x.com', phone: '8765550100', phone_normalized: '8765550100', sources: [] });
     const before = h.tables.contacts.length;
     const res = await call({ action: 'resolve' }, 'POST', { name: 'X', email: 'ada@example.com' , phone: '876-555-0100' });
     expect(code(res)).toBe(409);

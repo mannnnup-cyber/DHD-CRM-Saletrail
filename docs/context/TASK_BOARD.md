@@ -2,7 +2,7 @@
 
 ## F4 contact reconciliation — 2026-12-14
 
-IMPLEMENTED / LOCALLY VALIDATED (not merged, deployed or applied anywhere): filter-injection fixes, shared identity resolver with ambiguity results, association preservation. Full 748 tests, tsc, build PASS. Independent QA and security review pending. Owner decisions open: (1) authenticate or disable the unauthenticated `api/contacts.ts` actions incl. `mergeContacts` (CONTACT-001A did this with a UI rewrite, not ported); (2) hosted `security_invoker` view migration (needs backup and approval, not ported); (3) whether to add a persistent duplicate-review queue (new table, owner approval). Evidence: `docs/work-packets/planning/WP-F4-CONTACT-RECONCILIATION.md`.
+IMPLEMENTED / LOCALLY VALIDATED (not merged, deployed or applied anywhere): filter-injection fixes, shared identity resolver with ambiguity results, association preservation. Country-aware phone identity implemented (no cross-country last-10 matches; legacy last-10-only rows go to review). Full 809 tests, tsc, build PASS. Independent QA and security review pending. Owner decisions open: (1) authenticate or disable the unauthenticated `api/contacts.ts` actions incl. `mergeContacts` (CONTACT-001A did this with a UI rewrite, not ported); (2) hosted `security_invoker` view migration (needs backup and approval, not ported); (3) whether to add a persistent duplicate-review queue (new table, owner approval). Evidence: `docs/work-packets/planning/WP-F4-CONTACT-RECONCILIATION.md`.
 
 ## WooCommerce webhook/auth repair — 2026-12-06
 

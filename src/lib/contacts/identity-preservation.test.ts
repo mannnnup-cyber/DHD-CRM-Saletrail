@@ -7,8 +7,8 @@ import { findContactByPhone, resolveContactId, resolveContactIdentity } from './
 const read = (p: string) => readFileSync(join(__dirname, '../../..', p), 'utf8');
 const snapshot = (rows: any[]) => JSON.parse(JSON.stringify(rows));
 const shared = () => [
-  { id: 'a', name: 'Ada', email: 'ada@x.com', phone_normalized: '8765550100', company: 'Acme', sources: ['CRM'] },
-  { id: 'b', name: 'Bob', email: 'bob@x.com', phone_normalized: '8765550100', company: 'Bolt', sources: ['CRM'] },
+  { id: 'a', name: 'Ada', email: 'ada@x.com', phone: '8765550100', phone_normalized: '8765550100', company: 'Acme', sources: ['CRM'] },
+  { id: 'b', name: 'Bob', email: 'bob@x.com', phone: '8765550100', phone_normalized: '8765550100', company: 'Bolt', sources: ['CRM'] },
 ];
 
 describe('shared phone number (two contacts, one number) across every channel', () => {
@@ -34,8 +34,8 @@ describe('conflicting email vs phone owners', () => {
   // Guards: letting the email win (or the phone win) and then filling the other identifier onto the winner.
   it('is ambiguous, evidence names which identifier matched whom, and nothing is written', async () => {
     const { client, contacts, log } = fakeContacts([
-      { id: 'a', email: 'ada@x.com', phone_normalized: '8760000001', sources: [] },
-      { id: 'b', email: 'bob@x.com', phone_normalized: '8765550100', sources: [] },
+      { id: 'a', email: 'ada@x.com', phone: '8760000001', phone_normalized: '8760000001', sources: [] },
+      { id: 'b', email: 'bob@x.com', phone: '8765550100', phone_normalized: '8765550100', sources: [] },
     ]);
     const before = snapshot(contacts);
     const out: any = await resolveContactIdentity(client, { name: 'N', email: 'ada@x.com', phone: '8765550100', source: 'EMAIL' });
@@ -88,7 +88,7 @@ describe('existing associations are never silently reassigned or overwritten', (
   it('a phone owned by another contact is never copied onto an email match', async () => {
     const { client, contacts } = fakeContacts([
       { id: 'a', email: 'ada@x.com', phone_normalized: null, sources: [] },
-      { id: 'b', email: 'bob@x.com', phone_normalized: '8765550100', sources: [] },
+      { id: 'b', email: 'bob@x.com', phone: '8765550100', phone_normalized: '8765550100', sources: [] },
     ]);
     const out = await resolveContactIdentity(client, { name: 'A', email: 'ada@x.com', phone: '8765550100', source: 'WHATSAPP' });
     expect(out.status).toBe('ambiguous');

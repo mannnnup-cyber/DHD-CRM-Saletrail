@@ -58,6 +58,7 @@ function fakeSupabase(opts: { statusAllowed?: string[]; failOrderIds?: string[] 
                 return q;
               },
               eq(col: string, v: any) { preds.push(c => c[col] === v); return q; },
+              in(col: string, vals: any[]) { preds.push(c => vals.includes(c[col])); return q; },
               limit(n: number) { max = n; return q; },
               then(resolve: any) { resolve({ data: contacts.filter(c => preds.every(p => p(c))).slice(0, max), error: null }); },
             };
@@ -184,7 +185,7 @@ describe('resolveContact (security: no filter injection, exact matching)', () =>
 
   it('falls back to the phone number when the email is unknown', async () => {
     const { client, contacts } = fakeSupabase();
-    seed(contacts, [{ id: 'k1', email: 'other@x.com', phone_normalized: '8765550100', sources: ['WOOCOMMERCE'] }]);
+    seed(contacts, [{ id: 'k1', email: 'other@x.com', phone: '876 555 0100', phone_normalized: '8765550100', sources: ['WOOCOMMERCE'] }]);
     expect(await resolveContact(client, { name: 'A', email: 'new@x.com', phone: '876-555-0100', ...src })).toBe('k1');
   });
 
@@ -238,7 +239,7 @@ describe('syncWooOrders: identity ambiguity and existing customer association (W
   it('saves the order UNLINKED when the billing phone is shared by two contacts, and creates/changes no contact', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { client, orders, contacts, log } = fakeSupabase();
-    seedContacts(contacts, [k('a', { phone_normalized: '8765550105' }), k('b', { phone_normalized: '8765550105' })]);
+    seedContacts(contacts, [k('a', { phone: '8765550105', phone_normalized: '8765550105' }), k('b', { phone: '876-555-0105', phone_normalized: '8765550105' })]);
     const out = await syncWooOrders(client, [order(5, 'completed', { billing: { first_name: 'X', email: 'nobody@x.com', phone: '8765550105' } })]);
     expect(out.synced).toBe(1);
     expect(out.contactsLinked).toBe(0);
@@ -250,7 +251,7 @@ describe('syncWooOrders: identity ambiguity and existing customer association (W
   it('saves the order UNLINKED when the billing email and phone belong to different contacts', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { client, orders, contacts } = fakeSupabase();
-    seedContacts(contacts, [k('a', { email: 'a@x.com' }), k('b', { phone_normalized: '8765550106' })]);
+    seedContacts(contacts, [k('a', { email: 'a@x.com' }), k('b', { phone: '8765550106', phone_normalized: '8765550106' })]);
     await syncWooOrders(client, [order(6, 'completed', { billing: { first_name: 'X', email: 'a@x.com', phone: '8765550106' } })]);
     expect(orders.get('6')).not.toHaveProperty('contact_id');
     expect(contacts.length).toBe(2);

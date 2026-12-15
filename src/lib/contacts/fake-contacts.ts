@@ -31,6 +31,7 @@ export function fakeContacts(seed: any[] = [], opts: { failSelect?: boolean; fai
               return q;
             },
             eq(col: string, v: any) { log.filters.push(`eq:${col}:${v}`); preds.push(c => c[col] === v); return q; },
+            in(col: string, vals: any[]) { log.filters.push(`in:${col}:${vals.join('|')}`); preds.push(c => vals.includes(c[col])); return q; },
             limit(n: number) { max = n; return q; },
             then(resolve: any) {
               // Snapshot at query time, deliver after the latency: models a real DB round trip so

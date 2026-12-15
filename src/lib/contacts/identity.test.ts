@@ -21,8 +21,9 @@ describe('phone helpers', () => {
     expect(phoneIdentity('+1 876 555 0100')).toBe('8765550100');
   });
   it('phoneFromChatId accepts personal JIDs only', () => {
-    expect(phoneFromChatId('18765550100@s.whatsapp.net')).toBe('8765550100');
-    expect(phoneFromChatId('18765550100@c.us')).toBe('8765550100');
+    expect(phoneFromChatId('18765550100@s.whatsapp.net')).toBe('+18765550100');
+    expect(phoneFromChatId('18765550100@c.us')).toBe('+18765550100');
+    expect(phoneFromChatId('447911123456@s.whatsapp.net')).toBe('+447911123456');
     expect(phoneFromChatId('227355818745976@lid')).toBe('');
     expect(phoneFromChatId('120363025-1700000000@g.us')).toBe('');
     expect(phoneFromChatId('status@broadcast')).toBe('');
@@ -31,7 +32,7 @@ describe('phone helpers', () => {
 });
 
 describe('findContactCandidates: filter injection and wildcards (SECURITY)', () => {
-  const victim = { id: 'victim', email: 'victim@corp.com', phone_normalized: '8760000000', sources: [] };
+  const victim = { id: 'victim', email: 'victim@corp.com', phone: '8760000000', phone_normalized: '8760000000', sources: [] };
   const hostile = [
     'a@b.com,id.not.is.null', 'x@y.com),email.neq.(z', 'or(id.not.is.null)', 'a.b@c.com,and(id.gt.0)',
     '"@x.com"', "o'brien@x.com", 'a*@corp.com', '*', '%', '_@_.com', '%@corp.com', 'victim@corp.com%', 'a\\@b.com',
@@ -70,7 +71,7 @@ describe('findContactCandidates: filter injection and wildcards (SECURITY)', () 
     expect(r.candidates).toEqual([]);
   });
   it('phone lookups are exact on the normalised value', async () => {
-    const { client } = fakeContacts([{ id: 'k1', phone_normalized: '8765550100' }, { id: 'k2', phone_normalized: '8765550101' }]);
+    const { client } = fakeContacts([{ id: 'k1', phone: '8765550100', phone_normalized: '8765550100' }, { id: 'k2', phone: '8765550101', phone_normalized: '8765550101' }]);
     const r: any = await findContactCandidates(client, { phone: '+1 (876) 555-0100' });
     expect(r.candidates.map((c: any) => c.id)).toEqual(['k1']);
   });
@@ -80,7 +81,7 @@ describe('resolveContactIdentity', () => {
   // Guards: re-introducing first-match-wins.
   it('returns ambiguous for two contacts sharing a phone and neither links nor creates nor updates', async () => {
     const { client, contacts, log } = fakeContacts([
-      { id: 'a', phone_normalized: '8765550100', sources: [] }, { id: 'b', phone_normalized: '8765550100', sources: [] },
+      { id: 'a', phone: '8765550100', phone_normalized: '8765550100', sources: [] }, { id: 'b', phone: '8765550100', phone_normalized: '8765550100', sources: [] },
     ]);
     const out = await resolveContactIdentity(client, { name: 'X', phone: '876-555-0100', ...src });
     expect(out.status).toBe('ambiguous');
@@ -92,7 +93,7 @@ describe('resolveContactIdentity', () => {
   // Guards: email owner and phone owner being different people silently resolved to one.
   it('returns ambiguous when the email and the phone belong to different contacts', async () => {
     const { client, log } = fakeContacts([
-      { id: 'a', email: 'a@x.com', sources: [] }, { id: 'b', phone_normalized: '8765550100', sources: [] },
+      { id: 'a', email: 'a@x.com', sources: [] }, { id: 'b', phone: '8765550100', phone_normalized: '8765550100', sources: [] },
     ]);
     const out = await resolveContactIdentity(client, { name: 'X', email: 'a@x.com', phone: '8765550100', ...src });
     expect(out).toMatchObject({ status: 'ambiguous' });
@@ -101,7 +102,7 @@ describe('resolveContactIdentity', () => {
   });
   // Guards: counting one contact matched by both identifiers as two candidates.
   it('treats one contact matching on email AND phone as a single match', async () => {
-    const { client } = fakeContacts([{ id: 'a', email: 'a@x.com', phone_normalized: '8765550100', sources: ['WHATSAPP'] }]);
+    const { client } = fakeContacts([{ id: 'a', email: 'a@x.com', phone: '8765550100', phone_normalized: '8765550100', sources: ['WHATSAPP'] }]);
     expect(await resolveContactIdentity(client, { name: 'X', email: 'A@x.com', phone: '8765550100', ...src })).toEqual({ status: 'matched', id: 'a' });
   });
   it('fills only empty fields and appends the source on a single match', async () => {
@@ -147,9 +148,9 @@ describe('resolveContactId / findContactByPhone (ingestion wrappers)', () => {
   // Guards: GSM lookup with full digits (18765550100) never matching last-10 storage; and picking a side when ambiguous.
   it('findContactByPhone matches across country-code formats and refuses ambiguity', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const one = fakeContacts([{ id: 'a', name: 'Ada', phone_normalized: '8765550100' }]);
+    const one = fakeContacts([{ id: 'a', name: 'Ada', phone: '8765550100', phone_normalized: '8765550100' }]);
     expect(await findContactByPhone(one.client, '18765550100', 'gsm')).toEqual({ id: 'a', name: 'Ada' });
-    const two = fakeContacts([{ id: 'a', phone_normalized: '8765550100' }, { id: 'b', phone_normalized: '8765550100' }]);
+    const two = fakeContacts([{ id: 'a', phone: '8765550100', phone_normalized: '8765550100' }, { id: 'b', phone: '8765550100', phone_normalized: '8765550100' }]);
     expect(await findContactByPhone(two.client, '18765550100', 'gsm')).toBeNull();
     expect(await findContactByPhone(fakeContacts([], { failSelect: true }).client, '18765550100', 'gsm')).toBeNull();
   });
