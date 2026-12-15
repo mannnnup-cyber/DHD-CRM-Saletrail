@@ -140,11 +140,11 @@ describe.skipIf(!URL_)('importer under real multi-connection concurrency (FOLLOP
   it('removing BOTH the pack advisory lock and the ON CONFLICT cleanup is detected (distinct request ids)',async()=>{expect(failing(await run('noPackLockNoOnConflict',false))).toBe(true);},120000);
   it('removing the pack advisory lock is detected with the same request id (run unique violation / duplicate work)',async()=>{const m=await run('noPackLock',true);expect(m.errors.length>0||m.runs!==1).toBe(true);},120000);
   it('removing ONLY ON CONFLICT is NOT detectable: the pack lock serialises racers, so that cleanup is unreachable defence-in-depth',async()=>{expect(failing(await run('noOnConflict',false))).toBe(false);},120000);
-  it('removing ONLY the pack lock (distinct request ids) is absorbed by ON CONFLICT cleanup for map rows; both guards must be removed to break it',async()=>{const m=await run('noPackLock',false);console.log('noPackLock distinct failing=',failing(m));},120000);
-  it('EXPLORE removing the per-draft advisory lock (FOR UPDATE on the draft remains)',async()=>{
+  it('removing ONLY the pack lock (distinct request ids) is absorbed by ON CONFLICT cleanup for map rows; both guards must be removed to break it',async()=>{expect(failing(await run('noPackLock',false))).toBe(false);},120000);
+  it('removing ONLY the per-draft advisory lock is NOT detectable: row lock FOR UPDATE on the draft still gives exactly one CAS winner',async()=>{
    const d=await createDb('noDraftLock');dbs.push(d);const pack='x',first=await serial(d,importSql([item(1,'facebook')],pack,uuid())),id=first.results[0].draftId;
    const res=await concurrently(d,[importSql([{...item(1,'facebook'),caption:'A',fingerprint:sha(7001),confirmUpdate:true,baseVersion:1}],pack,uuid(),2),importSql([{...item(1,'facebook'),caption:'B',fingerprint:sha(7002),confirmUpdate:true,baseVersion:1}],pack,uuid(),2)]);
-   console.log('noDraftLock 3a',JSON.stringify(res.map(r=>r.ok?r.json.results[0].status:r.err)),await q(d,`select version from social_posts where id='${id}'`));
+   expect(res.map(r=>r.ok?r.json.results[0].status:r.err).sort()).toEqual(['conflict','updated']);expect(await q(d,`select version from social_posts where id='${id}'`)).toBe('2');
   },120000);
  });
 });
