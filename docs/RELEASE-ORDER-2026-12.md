@@ -12,6 +12,7 @@ Status: planning document. **Nothing below has been merged, deployed or applied 
 | #41 | `feat/f4-contact-reconciliation` | master | see PR | shared identity resolver, filter-injection fix, country-aware phones | QA + security PASS at 2e0e1c8 |
 | #38 | `feat/content-studio-refresh` | master | `960c060` | Content Studio BB-01..07 (fails closed over absent tables) | QA + security PASS |
 | #40 | `feat/content-pack-import` | #38 | see PR | draft-only content-pack importer + real-Postgres concurrency test | QA + security PASS (post-rebase delta QA PASS) |
+| #43 | `feat/content-pack-media` | #40 | `cede0ec` | WP-SOCIAL-02b explicit upload/attach of imported media (gated, mock-tested only) | QA + security PASS (two should-fix applied) |
 
 ## Overlaps and dependencies
 
@@ -29,7 +30,7 @@ Status: planning document. **Nothing below has been merged, deployed or applied 
 1. **#37** docs (no runtime effect).
 2. **#39** cron compatibility → deploy. Then **owner sets `CRON_SECRET`** in Vercel production and redeploys (env changes apply only to new deployments); verify the next 09:00 scheduled run returns 200.
 3. **#41** F4 contacts. Before release: decide on the residual phone-policy risks in `WP-F4-CONTACT-RECONCILIATION.md` (7-digit input treated as Jamaican; legacy contacts without a raw `phone` go to review until backfilled — owner-approved backfill needed).
-4. **#38** then **#40** (retarget #40 to master after #38 merges). Inert until the migration is applied.
+4. **#38**, then **#40**, then **#43** (retarget each stacked PR to master after its base merges). Inert until the migration is applied; #43 adds no migration and no api file, and its provider write path stays behind `SOCIAL_PUBLISHING_WRITES_ENABLED`.
 5. **#42** strict cron — **only after step 2 is verified.** Then verify an unauthenticated call returns 401 and the scheduled run still succeeds.
 6. Hosted work (WP-SOCIAL-03): verified Supabase backup, decide the pre-apply items in `docs/BRIGHTBEAN-CONTENT-STUDIO-DELIVERY.md` (user-deletion FKs first), apply the two migrations explicitly in order on staging, run the real-Postgres concurrency test against a staging-like database, then a controlled BrightBean publishing test. Only then consider `SOCIAL_PUBLISHING_WRITES_ENABLED`.
 
@@ -39,7 +40,7 @@ Status: planning document. **Nothing below has been merged, deployed or applied 
 
 ## Evidence (local, 2026-12-15)
 
-Trial merge worktree `integration/2026-12-trial` (not pushed as a PR): master `e0c4c55` + #39 + #41 + #38 + #40 + #42. Only docs files conflicted (union-resolved). Result: `tsc` clean, **904 tests passed, 13 skipped** (the real-Postgres harness skips without `FOLLOPS_TEST_PG_URL`), `npm run build` passes, 12 API entry points. Not covered: hosted Supabase behaviour, real WhatsApp/BrightBean/Woo traffic, browser UI beyond jsdom tests.
+Trial merge worktree `integration/2026-12-trial` (not pushed as a PR, #43 added afterwards individually: 763 passed/13 skipped on its own branch): master `e0c4c55` + #39 + #41 + #38 + #40 + #42. Only docs files conflicted (union-resolved). Result: `tsc` clean, **904 tests passed, 13 skipped** (the real-Postgres harness skips without `FOLLOPS_TEST_PG_URL`), `npm run build` passes, 12 API entry points. Not covered: hosted Supabase behaviour, real WhatsApp/BrightBean/Woo traffic, browser UI beyond jsdom tests.
 
 ## Still open after this release
 
