@@ -62,9 +62,11 @@ export async function uploadImage(caller:any,provider:any,input:any) {
   writeGate();provider.permission('upload_media');
   if(typeof input.base64!=='string' || input.base64.length>2796204 || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.base64)) reject(400,'Image encoding is invalid.');
   const bytes=Buffer.from(input.base64,'base64'),mime=input.mime;
-  const image=validateImage(bytes,mime),filename=text(input.filename,180).replace(/[^A-Za-z0-9._ -]/g,'_')||'image';
+  const image=validateImage(bytes,mime);
   const imported=input.importRef!==undefined?await importedAsset(caller,provider,input.importRef,image,mime,bytes.length):null;
-  const title=text(input.title,200),alt=imported?text(imported.asset.alt,1000):text(input.alt,1000);
+  // Imported uploads take filename and title from the verified import map, never the browser.
+  const filename=(imported?String(imported.asset.path||'').split('/').pop()||'image':text(input.filename,180)).replace(/[^A-Za-z0-9._ -]/g,'_')||'image';
+  const title=imported?'':text(input.title,200),alt=imported?text(imported.asset.alt,1000):text(input.alt,1000);
   const record=async(media:any,extra:object)=>{
     if(!imported) return true;
     // Provenance/consent come from the import map (manifest), never from the browser; no bytes are stored.

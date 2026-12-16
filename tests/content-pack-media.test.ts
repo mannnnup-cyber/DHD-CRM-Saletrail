@@ -50,6 +50,15 @@ it('uploads once using the MANIFEST alt (not client alt), records provenance on 
   // Provider that does not echo alt text: no claim of accessibility delivery.
   ops=new Map();media=[];audit=[];providerAlt='';const second:any=await uploadImage(caller(),provider(),body());expect(second.altStatus).toBe('not_confirmed_by_provider');
 });
+it('GUARD map-sourced metadata: browser title and filename are ignored on the import path',async()=>{
+  await uploadImage(caller(),provider(),body({title:'attacker title',filename:'evil name.png'}));
+  const form=request.mock.calls[0][2] as FormData;expect(form.get('title')).toBe('');
+  expect((form.get('file') as File).name).not.toMatch(/evil/);expect(form.get('alt_text')).toBe('Manifest alt text');
+});
+it('reports provenanceRecorded:false when the audit insert fails (upload still succeeds, flag lets the UI warn)',async()=>{
+  const c=caller();const from=c.admin.from;c.admin.from=(t:string)=>t==='social_audit'?{insert:async()=>({error:{message:'denied'}})}:from(t);
+  const r:any=await uploadImage(c,provider(),body());expect(r).toMatchObject({success:true,provenanceRecorded:false});
+});
 it('GUARD checksum reuse: an existing workspace+sha256 mapping attaches without any provider call or claim; incompatible metadata is refused',async()=>{
   media=[{id:'55555555-5555-4555-8555-555555555555',workspace_id:workspace,provider_id:providerMedia,sha256:sha,mime:'image/png',bytes:bytes.length,width:10,height:10,alt:'older alt'}];
   const result:any=await uploadImage(caller(),provider(),body());

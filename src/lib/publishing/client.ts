@@ -41,7 +41,7 @@ export async function indexLocalFiles(images:File[]):Promise<Record<string,File>
  for(const file of images.slice(0,50)){const bytes=await bytesOf(file);if(!inspectImage(bytes).ok)continue;result[await sha256Hex(bytes)]=file;}
  return result;
 }
-export type AttachResult={draftId:string;variantId:string;status:'attached'|'already_attached'|'failed'|'uncertain'|'skipped';message:string;mediaId?:string;providerId?:string;sha256?:string;reused?:boolean;altStatus?:string};
+export type AttachResult={draftId:string;variantId:string;status:'attached'|'already_attached'|'failed'|'uncertain'|'skipped';message:string;mediaId?:string;providerId?:string;sha256?:string;reused?:boolean;altStatus?:string;provenanceRecorded?:boolean};
 /**
  * Explicit Upload/Attach for one imported draft: re-hash locally, send bytes only to the existing gated `upload`
  * action, then attach the verified media id through the normal `save` revision flow (invalidating any earlier review).
@@ -55,12 +55,12 @@ export async function attachImportedMedia(item:any,file:File):Promise<AttachResu
  let uploaded:any;
  try{uploaded=await studioRequest('upload',{filename:file.name,mime:inspected.mime,base64:btoa(raw),title:'',alt:item.asset?.alt||'',importRef:{packId:item.packId,postId:item.postId,variantId:item.variantId}});}
  catch(e:any){return e?.uncertain?{...base,status:'uncertain',message:'Upload outcome is uncertain. Reconcile in Content Studio; do not retry.'}:{...base,message:e instanceof Error?e.message:'Upload failed.'};}
- const media=uploaded.media,done={...base,mediaId:media.id,providerId:media.provider_id,sha256:media.sha256,reused:uploaded.reused===true,altStatus:uploaded.altStatus};
+ const media=uploaded.media,done={...base,mediaId:media.id,providerId:media.provider_id,sha256:media.sha256,reused:uploaded.reused===true,altStatus:uploaded.altStatus,provenanceRecorded:uploaded.provenanceRecorded};
  try{
   const post=(await studioRequest('detail',undefined,{id:item.draftId})).post;
   if(post.snapshot?.media?.[0]?.id===media.id)return {...done,status:'already_attached',message:'Media was already attached to this draft.'};
   await studioRequest('save',{id:post.id,version:post.version,caption:post.snapshot.caption,firstComment:post.snapshot.firstComment||'',accountIds:post.snapshot.accounts.map((a:any)=>a.id),mediaIds:[media.id],scheduledAt:post.snapshot.scheduledAt||null,campaignId:post.campaign_id||null});
-  return {...done,status:'attached',message:'Image uploaded and attached as a new revision. Any earlier review is invalid; submit again for approval.'};
+  return {...done,status:'attached',message:'Image uploaded and attached as a new revision. Any earlier review is invalid; submit again for approval.'+(done.provenanceRecorded===false?' Warning: the provenance audit record could not be saved; record the image provenance manually.':'')};
  }catch(e:any){return {...done,status:'failed',message:`Image is uploaded but not attached: ${e instanceof Error?e.message:'save failed'}. Press Attach again; the upload is not repeated.`};}
 }
 /** Sequential, per-item independent. An uncertain or failed item never blocks (or is retried within) the others. */
