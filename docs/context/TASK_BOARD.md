@@ -1,5 +1,9 @@
 # Task Board — FollOps
 
+## WP-SOCIAL-02b — Explicit media upload/attach for imported drafts — 2026-12-15
+
+Review: branch `feat/content-pack-media` (on `feat/content-pack-import` @ `6aaea3e`), local only, not pushed to a PR. Implemented and tested with fake providers; independent QA and security review pending. Release gates unchanged: owner-gated migration, `SOCIAL_PUBLISHING_WRITES_ENABLED`, real-provider UAT (alt/processing unverified).
+
 ## WP-SOCIAL-02 — Draft-only content-pack importer — 2026-12-13
 
 Review: branch `feat/content-pack-import` (on `feat/content-studio-refresh` @ `e259598`), local only. Implemented and tested (PGlite against real migrations, API, UI); independent QA and security review pending. Remaining owner-gated steps: hosted migration (after WP-SOCIAL-01), WP-SOCIAL-02b media upload (design in the WP file), WP-SOCIAL-03 live publication. See `docs/work-packets/planning/WP-SOCIAL-02-DRAFT-IMPORTER.md`.

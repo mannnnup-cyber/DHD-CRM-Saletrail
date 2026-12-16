@@ -32,7 +32,7 @@ In scope (all implemented locally):
 - [x] Tests (see below) and docs.
 
 Out of scope:
-- [ ] Upload/Attach to BrightBean (WP-SOCIAL-02b, design only below).
+- [x] Upload/Attach to BrightBean (WP-SOCIAL-02b, built behind the existing write gate; see below).
 - [ ] Hosted migration, SOCIAL_PUBLISHING_WRITES_ENABLED, approvals, schedules, publication (owner-gated).
 - [ ] Brand/campaign import (spec: propose explicit create/link choices; not built; no silent overwrite occurs because nothing touches brand/campaign).
 - [ ] ZIP support, URL fetching, GitHub tokens, carousels/video, schedulers.
@@ -102,14 +102,21 @@ Recorded run (2026-12-14, PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x8
 
 - Not applied to any hosted database, so rollback is branch discard. If later applied: `drop trigger social_import_approval_media on public.social_approvals; drop function public.social_import_require_media, public.social_import_status, public.social_import_pack; drop table public.social_import_map, public.social_import_runs;` (drafts created remain ordinary drafts).
 
-## WP-SOCIAL-02b — Upload/Attach (design only, NOT built, provider writes NOT enabled)
+## WP-SOCIAL-02b — Upload/Attach (as built on `feat/content-pack-media`, local only; provider writes NOT enabled, no real provider call made)
 
-An explicit owner-only action per imported draft after migration + release prerequisites and owner enabling `SOCIAL_PUBLISHING_WRITES_ENABLED`:
-1. Browser re-hashes the reselected file and sends the bytes to the existing gated `upload` action only when the SHA-256 equals the mapping descriptor.
-2. **Checksum reuse**: look up `social_media` by `(workspace_id, sha256)` first (it is unique). If a row exists with compatible mime/bytes/dimensions, reuse it and make no provider call. Otherwise upload once.
-3. **Uncertain uploads**: the upload identity is derived from the workspace + checksum (not a random id). If an earlier operation for that identity is `in_flight`/`uncertain`, do not re-send; surface it for reconcile/owner recovery exactly like uncertain schedules. Never an automatic second provider write.
-4. Attach the verified `social_media.id` through the normal `save` revision flow (new revision, earlier approval invalidated), and verify the image shown for approval is the provider mapping (existing `mediaPreview` check), not the local preview.
-5. Pack `alt` is passed as the upload `alt` field; report provider alt limitations rather than claim delivery.
+Built with no new `api/*.ts` file, no migration and no change to `SOCIAL_PUBLISHING_WRITES_ENABLED` defaults:
+1. **Existing gated `upload` action extended** with an optional `importRef {packId,postId,variantId}` (`src/lib/publishing/commands.ts`). After `writeGate()`/permission and image validation, the server reads the import map through `social_import_status` and requires the uploaded bytes' SHA-256, mime, size and dimensions to equal the mapped asset; any mismatch is 409 before any claim or provider call. Unknown reference: 404.
+2. **Alt text** is taken from the import map (manifest), never from the browser, and sent as the provider `alt_text` field. The result reports `altStatus`: `echoed_by_provider` only if the provider response echoes the same alt, else `not_confirmed_by_provider` (UI says to verify in BrightBean). Accessibility delivery is NOT claimed.
+3. **Provenance/consent**: the manifest `provenance` string (the only such manifest field; there is no structured AI-disclosure flag) is recorded with media id, provider id, sha256, pack/post/variant and reuse flag in a `content_pack_media_uploaded` `social_audit` row (existing columns). No bytes are stored in posts/revisions/audit. A failed audit write does not fail the upload; the response carries `provenanceRecorded:false`.
+4. **Checksum reuse**: an existing `social_media` row for the same workspace+sha256 with equal mime/bytes/dimensions is attached with no claim and no provider call and is not rewritten (a different existing alt is kept and reported `existing_alt_kept`); incompatible facts: 409.
+5. **Uncertain uploads** use the unchanged claim ledger (`upload-<sha256>` identity): a retry after an uncertain/in-flight claim is refused with 409 and never re-sent until reconciled.
+6. **Attach** = the existing `save` flow with the verified `social_media.id` (new revision; state returns to draft; an earlier approval cannot authorize the new revision, and the stale version cannot be approved). The #40 trigger permits approval only once media is attached.
+7. **UI** (`ContentPackImport.tsx`, `client.ts`): per-draft "Upload and attach image" and a sequential "Attach all" with per-item independent results (uncertain/failed items are neither retried nor block others). Files must be reselected after a refresh; the client re-hashes before sending; gate-disabled message and disabled buttons when writes are off; uncertain shows "reconcile in Content Studio, do not retry". The approval preview (`PublishingPreview.tsx`) now shows the uploaded provider media id and sha256 next to the provider-verified image.
+8. Import/preview/reimport remain provider-write-free (the existing zero-mutation tests are unchanged and pass).
+
+Known limitations: attaching edits the draft, so a later pack re-import of that draft reports `draft_edited` (protected) and must be merged manually; the provider's own alt rendering and media processing are unverified without a real UAT; `attach all` runs in the browser (closing the tab stops it; safe to resume, completed uploads are reused).
+
+Tests: `tests/content-pack-media.test.ts`, `tests/content-pack-media-ui.test.tsx`, plus one PGlite test in `tests/publishing-import-sql.test.ts`. Mutation-checked guards (each mutation made its test fail, then reverted): hash-mismatch check, uncertain no-retry claim branch, checksum-reuse branch, and approval invalidation (SQL `state='draft'` on save).
 
 ## Remaining release gates (all owner-gated, none performed)
 
