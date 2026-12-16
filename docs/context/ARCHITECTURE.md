@@ -399,3 +399,7 @@ November1 closeout: security-001-redaction local verification and independent re
 ## F1 release candidate — 2026-11-02
 
 F1 media sends and mediaProxy require fresh active owner/manager/rep/sales_rep Bearer identity and project compatibility. Validated media dispatch is initialized before switch cases. Browser attachments use bounded, actor-bound, demand-loaded revocable blobs with at most two concurrent reads and a 25-second active deadline. WhatsApp owns its internal scroll panes; other App routes retain normal scrolling. No JWT URLs, database migration or hosted configuration dependency. Broader legacy text/history/callback/GSM boundaries and URL-proxy SSRF policy remain unresolved.
+
+## Content Studio (publishing) — 2026-12-13
+
+Server-only module reached through `/api/social?module=publishing`. Every action authenticates a fresh bearer identity, enforces canonical active role and persisted workspace membership, and writes only through service-only SQL functions that bind approvals to a database-computed snapshot hash, take a durable per-destination claim before any provider write, and fence completion with lease tokens. Uncertain outcomes are never retried automatically. Provider writes and AI are gated by `SOCIAL_PUBLISHING_WRITES_ENABLED` and `SOCIAL_AI_ENABLED` (default off). Storage is absent on hosted until the reviewed migration is separately approved; the handler fails closed with a 503 meanwhile. Details: `docs/BRIGHTBEAN-CONTENT-STUDIO-DELIVERY.md`.

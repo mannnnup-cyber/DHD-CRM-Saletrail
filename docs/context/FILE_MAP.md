@@ -255,3 +255,7 @@ November1 closeout: security-001-redaction local verification and independent re
 ## F1 release candidate — 2026-11-02
 
 F1: api/whatsapp.ts; src/lib/whatsapp/media-server.ts; src/lib/whatsapp/attachments.ts and test; src/components/ProtectedMedia.tsx and test; src/pages/WhatsApp.tsx and test; seven-line src/App.tsx layout boundary; tests/f1-media-api.test.ts and existing security preservation/runtime fixtures. See docs/F1-WHATSAPP-MEDIA-INBOX-DELIVERY.md and completed/WP-F1-WHATSAPP-MEDIA-INBOX.md. vercel.json contains only the exact feature-branch no-deployment guard.
+
+## Content Studio port — 2026-12-13
+
+Publishing core (branch `feat/content-studio-refresh`): `src/lib/publishing/{provider,server,store,commands,ai,analytics}.ts` (server), `{client,calendar}.ts` (browser helpers); `src/pages/ContentStudio.tsx`; `src/components/{PublishingCalendar,ContentPlanning,PublishingAnalytics,PublishingPreview}.tsx`; dispatched from `api/social.ts` as `?module=publishing` (no new API entry point); route `/content-studio` owner/manager in `src/App.tsx` and `Sidebar.tsx`; `supabase/migrations/20261018000100_brightbean_content_studio.sql` (13 tables, 6 functions; authored, not applied). Tests: `tests/publishing-{readiness,handler,provider-contract,commands,preview,sql,not-ready}.test.*`. Delivery and safeguards: `docs/BRIGHTBEAN-CONTENT-STUDIO-DELIVERY.md`, `docs/BB-07-DATABASE-READINESS.md`.
