@@ -1,5 +1,9 @@
 # Milestones
 
+## Unified roadmap — 2026-12-13
+
+Social media master plan and WACRM assessment reconciled with current development. Content Studio (BB-01..BB-07) is implemented and locally tested on an unmerged branch; hosted migration, importer and live publishing remain outstanding. WACRM is a pattern source only. Next packet: WP-SOCIAL-01. See `docs/context/DEVELOPMENT_ROADMAP.md`. Planning milestone only; nothing here is deployed or verified live.
+
 ## BrightBean Social Inbox — implementation deployed
 
 Owner/manager social message history, account filter, threads, drafts and explicit

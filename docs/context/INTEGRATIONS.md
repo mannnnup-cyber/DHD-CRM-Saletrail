@@ -51,9 +51,9 @@
 | Aspect | Detail |
 |--------|--------|
 | Purpose | Social media scheduling/publishing (free hosted plan) |
-| Status | **Partial — `/accounts/` HTTP 500** (upstream regression since 2026-09-07) |
+| Status | **Partial — Social Inbox live (PR #10); `/accounts/` returned 200 on re-check (was HTTP 500 from 2026-09-07); YouTube token expired; Content Studio publishing unmerged and never run against a hosted database** |
 | Credentials | `BRIGHTBEAN_API_KEY` in `app_settings` (password type, masked) with `BRIGHTBEAN_API_KEY` env fallback; DB wins over env |
-| Notes | `/me/` works; YouTube token expired (needs owner reconnect); `/accounts/` 500 classified as external |
+| Notes | `/me/` works; YouTube needs owner reconnect; publishing: see `docs/context/DEVELOPMENT_ROADMAP.md` |
 
 ## IMAP / Email
 
@@ -113,6 +113,6 @@
 | WooCommerce REST 403 | Code fix in review | Diagnostics + auth/UA hardening on `fix/woocommerce-connector`; needs live verification, and possibly a new Read key (owner) or a firewall allow-rule on the store |
 | Resend outbound failing | Pending | Broken — suspected domain verification |
 | Automation cron not running | Pending | Broken — CRON_SECRET unset + header mismatch |
-| BrightBean `/accounts/` HTTP 500 | Pending | External upstream regression (unconfirmed) |
+| BrightBean `/accounts/` HTTP 500 | Resolved | Read-only check returned 200 (task board, WP-SOCIAL-INBOX) |
 | BrightBean YouTube OAuth | Pending | Token expired, needs reconnect |
 | Evolution API webhook signature | Pending | No signature check |
