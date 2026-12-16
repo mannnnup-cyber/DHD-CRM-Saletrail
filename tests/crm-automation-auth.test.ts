@@ -75,12 +75,16 @@ it('does not accept an empty secret, an empty Bearer token, or an empty query va
   expect((await run({}, { secret: '' })).code).toBe(401);
 });
 
-it('lenient mode: with no CRON_SECRET the run proceeds but logs an explicit warning', async () => {
+it('strict mode: with no CRON_SECRET the run is rejected before any database access', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   await load(undefined);
-  const r = await run();
-  expect(r.code).toBe(200);
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining('CRON_SECRET is not set'));
+  for (const headers of [{}, { authorization: 'Bearer anything' }, { 'x-cron-secret': 'anything' }]) {
+    const r = await run(headers);
+    expect(r.code).toBe(401);
+  }
+  expect((await run({}, { secret: 'anything' })).code).toBe(401);
+  expect(m.from).not.toHaveBeenCalled();
+  warn.mockRestore();
 });
 
 it('other automation actions are unaffected by cron proof (their auth is a separate Stage 2 item)', async () => {
