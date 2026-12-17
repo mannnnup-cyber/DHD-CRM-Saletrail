@@ -46,3 +46,11 @@ None other takes a request-supplied URL or host. All others use the `EVOLUTION_A
 - Port policy: stored media on non-80/443 ports is refused (intended).
 - Stored-URL query is an exact match on an unindexed-or-indexed column; large tables may need an index on `media_url` (not added; no DB changes in this WP).
 - GitNexus unavailable: callers found by grep (`mediaProxy` call sites above; `safeFetchHtml` still used only by `scrapeWebsite`).
+
+## Review outcome (2026-12-17) and disclosed behaviour change
+
+Independent security review of `ae4843a`: PASS, no blocker. Independent QA: PASS with one disclosed-after-review regression:
+
+- **R1 (medium, user-visible):** the URL-mode fallback now relays only image/audio/video/PDF content types. A stored `media_url` that serves another type (docx, xlsx, zip, or WhatsApp CDN `.enc` blobs returned as `application/octet-stream`) now gets **415** where the old code returned an octet-stream attachment. The normal chat path uses `msgId` mode, which is unchanged, so images, audio, video and documents in the main chat are unaffected; this only changes the URL-mode fallback (media grid and server redirect fallbacks) for non-media types. The old behaviour relayed bytes that were encrypted and unusable in the `.enc` case. Widening the type list would reopen the stored-XSS/relay surface the guard closes, so it is deliberately not widened here. If documents must download through URL mode, add specific document types to `MEDIA_TYPE` and to `safeProxyMime` (forced `Content-Disposition: attachment`) in a reviewed follow-up.
+- **R2 (low):** stored URLs on ports other than 80/443 are refused; a private Evolution host without `WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION=true` returns 502/403 (functional, not a security issue).
+- Security notes: a poisoned `media_url` row (from an inbound payload) is still fetched, but only to public addresses and only as image/audio/video/PDF, served with `nosniff`, sandbox CSP and attachment disposition for unknown types; with the Evolution exception on, any GET path on that single host:port is fetchable without credentials.
