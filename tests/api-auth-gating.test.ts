@@ -12,6 +12,7 @@ const h = vi.hoisted(() => {
   process.env.CRON_SECRET = 'synthetic-cron-secret';
   return {
     from: [] as string[],
+    eqs: [] as string[],
     rpc: [] as string[],
     users: {
       'tok-owner': 'u-owner', 'tok-manager': 'u-manager', 'tok-rep': 'u-rep', 'tok-salesrep': 'u-salesrep',
@@ -33,7 +34,7 @@ vi.mock('@supabase/supabase-js', () => {
     const p: any = new Proxy(function () {}, {
       get(_t, prop) {
         if (prop === 'then') return (ok: any, bad: any) => Promise.resolve({ data: [], error: null, count: 0 }).then(ok, bad);
-        if (prop === 'eq') return (c: string, v: any) => { eqs[c] = v; return p; };
+        if (prop === 'eq') return (c: string, v: any) => { eqs[c] = v; h.eqs.push(`${table}.${c}=${v}`); return p; };
         if (prop === 'maybeSingle') return async () => {
           if (table !== 'user_profiles') return { data: null, error: null };
           const pr = h.profiles[eqs.id];
@@ -57,7 +58,7 @@ import contacts from '../api/contacts';
 import crm from '../api/crm';
 import tasks from '../api/tasks';
 
-type Kind = 'any' | 'manager' | 'cron' | 'open';
+type Kind = 'any' | 'manager' | 'cron';
 interface Entry { id: string; api: 'contacts' | 'crm' | 'tasks'; query: Record<string, string>; method: string; kind: Kind; body?: any; headers?: Record<string, string> }
 const E = (id: string, api: Entry['api'], query: Record<string, string>, method: string, kind: Kind, extra: Partial<Entry> = {}): Entry => ({ id, api, query, method, kind, ...extra });
 const U = '11111111-1111-4111-8111-111111111111';
@@ -96,10 +97,11 @@ export const matrix: Entry[] = [
   E('crm organizations unlinkContact', 'crm', { target: 'organizations', action: 'unlinkContact' }, 'POST', 'any', { body: {} }),
   E('crm unknown target', 'crm', { target: 'doesNotExist' }, 'GET', 'any'),
   E('crm unknown automation action', 'crm', { target: 'automation', action: 'doesNotExist' }, 'GET', 'any'),
-  // OPEN P0 (owner decision pending, companion may call without a token): pinned so a change is deliberate
-  E('crm analyze analyzeCall (OPEN P0)', 'crm', { target: 'analyze', action: 'analyzeCall' }, 'POST', 'open', { body: {} }),
-  E('crm analyze batchAnalyze (OPEN P0)', 'crm', { target: 'analyze', action: 'batchAnalyze' }, 'POST', 'open', { body: {} }),
-  E('crm analyze getMetrics (OPEN P0)', 'crm', { target: 'analyze', action: 'getMetrics' }, 'POST', 'open', { body: {} }),
+  // WP-SEC-03: analyze is gated. analyzeCall/batchAnalyze write call_insights (owner/manager); getMetrics is any session, scoped in-handler
+  E('crm analyze analyzeCall', 'crm', { target: 'analyze', action: 'analyzeCall' }, 'POST', 'manager', { body: {} }),
+  E('crm analyze batchAnalyze', 'crm', { target: 'analyze', action: 'batchAnalyze' }, 'POST', 'manager', { body: {} }),
+  E('crm analyze getMetrics', 'crm', { target: 'analyze', action: 'getMetrics' }, 'POST', 'any', { body: {} }),
+  E('crm analyze unknown action (fails closed to manager)', 'crm', { target: 'analyze', action: 'doesNotExist' }, 'POST', 'manager', { body: {} }),
   // tasks
   E('tasks GET', 'tasks', {}, 'GET', 'any'),
   E('tasks POST', 'tasks', {}, 'POST', 'any', { body: { title: 't' } }),
@@ -118,7 +120,7 @@ async function run(e: Entry, token?: string, extraHeaders: Record<string, string
 const rejected = (s?: number) => s === 401 || s === 403 || s === 503;
 const noUserTables = () => h.from.every(t => t === 'user_profiles') && h.rpc.length === 0;
 
-beforeEach(() => { h.from.length = 0; h.rpc.length = 0; });
+beforeEach(() => { h.from.length = 0; h.rpc.length = 0; h.eqs.length = 0; });
 
 const gated = matrix.filter(e => e.kind === 'any' || e.kind === 'manager');
 
@@ -189,10 +191,39 @@ describe('cron entry point is unchanged (guard: only automation run keeps CRON_S
   });
 });
 
-describe('documented OPEN P0 analyze actions (guard: change must be deliberate, see WP-SEC-01 owner questions)', () => {
-  it.each(matrix.filter(e => e.kind === 'open'))('$id: still reachable without a session until the companion token design lands', async e => {
-    const { status } = await run(e);
+describe('analyze scoping (WP-SEC-03: getMetrics only reads the caller\'s own rows unless owner/manager)', () => {
+  const metrics = (body: any) => E('m', 'crm', { target: 'analyze', action: 'getMetrics' }, 'POST', 'any', { body });
+  const insightEqs = () => h.eqs.filter(x => x.startsWith('call_insights.'));
+  it('rep is pinned to own user_id and client org_id is ignored', async () => {
+    const { status } = await run(metrics({ org_id: 'other-org' }), 'tok-rep');
     expect(rejected(status)).toBe(false);
+    expect(h.from).toContain('call_insights');
+    expect(insightEqs()).toEqual(['call_insights.user_id=u-rep']);
+  });
+  it('rep supplying someone else\'s user_id -> 403 and call_insights untouched', async () => {
+    for (const t of ['tok-rep', 'tok-salesrep']) {
+      h.from.length = 0; h.eqs.length = 0;
+      const { status } = await run(metrics({ user_id: 'u-manager', org_id: 'o' }), t);
+      expect(status).toBe(403); expect(h.from).not.toContain('call_insights'); expect(insightEqs()).toEqual([]);
+    }
+  });
+  it('rep supplying own user_id is allowed and still pinned', async () => {
+    await run(metrics({ user_id: 'u-rep' }), 'tok-rep');
+    expect(insightEqs()).toEqual(['call_insights.user_id=u-rep']);
+  });
+  it('owner/manager may query a given user_id and org_id, or org-wide without filters', async () => {
+    await run(metrics({ user_id: 'u-rep', org_id: 'org-1' }), 'tok-manager');
+    expect(insightEqs()).toEqual(['call_insights.user_id=u-rep', 'call_insights.org_id=org-1']);
+    h.eqs.length = 0;
+    await run(metrics({}), 'tok-owner');
+    expect(h.from).toContain('call_insights'); expect(insightEqs()).toEqual([]);
+  });
+  it('analyzeCall/batchAnalyze by a manager reach the service-role data layer', async () => {
+    await run(E('b', 'crm', { target: 'analyze', action: 'batchAnalyze' }, 'POST', 'manager', { body: {} }), 'tok-manager');
+    expect(h.from).toContain('call_transcripts');
+  });
+  it('the open-analyze exemption is gone from the source', () => {
+    expect(readFileSync(join(__dirname, '..', 'api/crm.ts'), 'utf8')).not.toMatch(/isOpenAnalyze/);
   });
 });
 
