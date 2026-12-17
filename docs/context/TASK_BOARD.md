@@ -1,5 +1,8 @@
 # Task Board — FollOps
 
+## WP-SEC-03 gate crm?target=analyze — 2026-12-17
+IMPLEMENTED LOCALLY (branch `fix/analyze-auth`, stacked on `fix/api-auth-gating`; not merged or deployed): analyze requires a session; analyzeCall/batchAnalyze owner/manager; getMetrics caller-scoped. 1065 tests, tsc, build PASS. Independent security and QA review pending. Still open: `api/recordings.ts` and companion device-token design. Evidence: `docs/work-packets/planning/WP-SEC-03-ANALYZE-AUTH.md`.
+
 ## WP-SEC-01 API auth gating — 2026-12-16
 IMPLEMENTED LOCALLY (branch `fix/api-auth-gating`, based on F4 41487b4; not merged or deployed): session gate on `api/contacts.ts`, `api/crm.ts`, `api/tasks.ts`, owner/manager for merge/migrate/enrichment/toggleRule, SPA sends tokens, wildcard CORS removed. 1035 tests, tsc, build PASS. Independent security and QA review pending. OPEN P0 owner questions: `crm?target=analyze` and `api/recordings.ts` ungated pending companion token design; `CRON_SECRET` must be set (cron run fails open if unset). Evidence: `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`.
 

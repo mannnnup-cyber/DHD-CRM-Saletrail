@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import { authenticateRequest, MANAGER_ROLES } from '../src/lib/api-auth.js';
+import { authenticateRequest, MANAGER_ROLES, type ApiCaller } from '../src/lib/api-auth.js';
 
 const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
 const _key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -504,14 +504,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Cron-Secret');
   if (req.method === 'OPTIONS') return res.status(200).end();
   // Session required for everything except the cron entry point, which carries its own proof
-  // (CRON_SECRET, checked below) and the open analyze target (see below). toggleRule changes automation behaviour: owner/manager only.
-  // OPEN (P0, owner decision pending): target=analyze is left ungated because the Android companion
-  // may call it without a token; it needs a companion token design (separate packet), see WP-SEC-01.
+  // (CRON_SECRET, checked below). Owner/manager only: automation toggleRule and every analyze action except
+  // getMetrics (WP-SEC-03: analyzeCall/batchAnalyze write call_insights with the service-role client; unknown
+  // analyze actions fail closed to manager). getMetrics needs a session and is scoped to the caller inside the handler.
   const isCronRun = req.query.target === 'automation' && req.query.action === 'run';
-  const isOpenAnalyze = req.query.target === 'analyze';
-  if (!isCronRun && !isOpenAnalyze) {
-    const managerOnly = req.query.target === 'automation' && req.query.action === 'toggleRule';
-    const caller = await authenticateRequest(req, res, managerOnly ? MANAGER_ROLES : undefined);
+  let caller: ApiCaller | null = null;
+  if (!isCronRun) {
+    const managerOnly = (req.query.target === 'automation' && req.query.action === 'toggleRule')
+      || (req.query.target === 'analyze' && req.query.action !== 'getMetrics');
+    caller = await authenticateRequest(req, res, managerOnly ? MANAGER_ROLES : undefined);
     if (!caller) return;
   }
   if (!supabase) return res.status(503).json({ error: 'Supabase not configured' });
@@ -681,7 +682,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (target === 'analyze') {
     if (action === 'analyzeCall') return handleAnalyzeCall(req, res);
     if (action === 'batchAnalyze') return handleBatchAnalyze(req, res);
-    if (action === 'getMetrics') return handleGetMetrics(req, res);
+    if (action === 'getMetrics') return handleGetMetrics(req, res, caller);
     return res.status(404).json({ error: 'Action not found' });
   }
 
@@ -754,12 +755,25 @@ async function handleBatchAnalyze(req: VercelRequest, res: VercelResponse) {
   return res.json({ success: true, processed, message: `Analyzed ${processed} calls` });
 }
 
-async function handleGetMetrics(req: VercelRequest, res: VercelResponse) {
+async function handleGetMetrics(req: VercelRequest, res: VercelResponse, caller: ApiCaller | null) {
   const db = supabaseAdmin;
   if (!db) return res.status(503).json({ error: 'Supabase admin not configured' });
-  const { user_id, org_id } = req.body;
-  if (!user_id || !org_id) return res.status(400).json({ success: false, error: 'Missing user_id or org_id' });
-  const { data: calls } = await db.from('call_insights').select('sentiment, sentiment_score, topics, created_at').eq('user_id', user_id).eq('org_id', org_id).order('created_at', { ascending: false }).limit(20);
+  if (!caller) return res.status(401).json({ success: false, error: 'Authentication required' });
+  // WP-SEC-03 scoping: call_insights rows carry user_id (rep) and org_id; user_profiles has no org link in this codebase.
+  // Non-managers can only read their own rows (a different user_id is refused, org_id from the client is ignored).
+  // Owner/manager may read a given user_id and/or org_id, or everything when neither is supplied.
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const reqUser = typeof body.user_id === 'string' && body.user_id ? body.user_id : undefined;
+  const reqOrg = typeof body.org_id === 'string' && body.org_id ? body.org_id : undefined;
+  const isManager = MANAGER_ROLES.includes(caller.role);
+  if (!isManager && reqUser && reqUser !== caller.userId) return res.status(403).json({ success: false, error: 'Insufficient permissions' });
+  let q = db.from('call_insights').select('sentiment, sentiment_score, topics, created_at');
+  if (!isManager) q = q.eq('user_id', caller.userId);
+  else {
+    if (reqUser) q = q.eq('user_id', reqUser);
+    if (reqOrg) q = q.eq('org_id', reqOrg);
+  }
+  const { data: calls } = await q.order('created_at', { ascending: false }).limit(20);
   if (!calls || calls.length === 0) return res.json({ success: true, metrics: null });
   const sentiments = calls.map((c: any) => c.sentiment);
   const pos = sentiments.filter((s: string) => s === 'POSITIVE').length;
