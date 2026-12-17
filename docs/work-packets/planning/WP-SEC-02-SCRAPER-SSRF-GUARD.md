@@ -51,3 +51,13 @@ Mutation checks (each made the suite fail, then reverted): any-address check wea
 - `website_url` saved on the contact is still the caller-provided string (as before), not the redirect target.
 - GitNexus unavailable: callers mapped by grep (`scrapeWebsite`: findCompanyWebsite, enrichContacts, previewEnrichment, enrichLead).
 - Other fetch sites above are untouched; none takes a fully caller-supplied host, but `settings.ts:60` and `woocommerce.ts` use owner-configured URLs without a private-address check (settings URL validation not re-audited here).
+
+## Review outcome (2026-12-16)
+
+Independent security review of `22780d4`: PASS, no blocker (75/75 safe-fetch tests re-run on Node v22.23.5). Applied after review: the whole `2001::/23` IETF-protocol range is now rejected (previously only `2001::/32` and documentation).
+
+Other unguarded fetch sites, in priority order (triage; none changed here):
+1. **`api/whatsapp.ts` ~873 `mediaProxy` URL mode (HIGH):** `fetch(mediaUrl)` of a request-supplied URL, http and https allowed, `redirect:'error'`, no host/IP check. Behind `mediaActor` (any authenticated user, including reps), so this is an authenticated SSRF proxy whose body is returned. Needs its own packet (WP-SEC-03): allow only hosts that match stored `media_url` rows / the configured Evolution host, and route through a safe-fetch variant that permits media content types.
+2. `api/whatsapp.ts` calls built on `EVOLUTION_API_URL` (medium-low): confirm the setting is owner-only and consider validating the URL at save time so the API key cannot be sent to an attacker host.
+3. `api/woocommerce.ts` (~40, 48; low-medium): owner-configured `WC_API_BASE`; credentials go to whatever host is configured.
+4. `api/settings.ts`, `api/email.ts`, `api/users.ts`, `api/recordings.ts`: fixed vendor URLs, no action.

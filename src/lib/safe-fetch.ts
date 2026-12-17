@@ -88,7 +88,7 @@ export function isPublicIPv6(ip: string): boolean {
   // Only global unicast 2000::/3 can be public; this drops ::, ::1, fc00::/7, fe80::/10, ff00::/8,
   // NAT64 64:ff9b::/96, IPv4-compatible ::/96 and everything unallocated.
   if ((g[0] & 0xe000) !== 0x2000) return false;
-  if (g[0] === 0x2001 && (g[1] === 0x0db8 || g[1] === 0)) return false; // documentation, Teredo
+  if (g[0] === 0x2001 && (g[1] === 0x0db8 || g[1] < 0x0200)) return false; // documentation, Teredo, 2001::/23 IETF protocol assignments
   if (g[0] === 0x2002) return false; // 6to4 (embeds arbitrary IPv4)
   if (g[0] === 0x3fff && (g[1] & 0xf000) === 0) return false; // documentation
   return true;
