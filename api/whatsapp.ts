@@ -1,4 +1,4 @@
-import {isMediaAction,mediaMethods,mediaActor,mediaInput,MediaInputError,knownMediaId,proxyBuffer,proxyHeaders,safeProxyMime,boundedProxyBytes} from '../src/lib/whatsapp/media-server.js';
+import {isMediaAction,mediaMethods,mediaActor,mediaInput,MediaInputError,knownMediaId,proxyBuffer,proxyHeaders,proxyMediaUrl} from '../src/lib/whatsapp/media-server.js';
 import {attachmentMetadata} from '../src/lib/whatsapp/attachments.js';
 const literalSearchPattern=(query:string)=>'%'+query.replace(/[\\%_]/g,'\\$&')+'%';
 import {providerPayload} from '../src/lib/integrations/provider-projection.js';
@@ -858,28 +858,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         // --- URL mode: direct proxy (for avatars, locally-stored media, etc.) ---
         if (!mediaUrl) return res.status(400).json({ error: 'url or msgId required' });
-        let parsed: URL;
-        try { parsed = new URL(mediaUrl); } catch { return res.status(400).json({ error: 'Invalid URL' }); }
-        // Allow both https and http (Evolution API on Railway uses http internally)
-        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-          return res.status(400).json({ error: 'HTTP/HTTPS only' });
-        }
-
-        // URL mode is public media only: never make arbitrary provider admin requests.
-        // Authenticated decryption uses the fixed msgId POST endpoint above.
-        const headers: Record<string, string> = {};
-
+        // WP-SEC-04: only stored media_url values or the configured Evolution host, fetched via the SSRF-safe media fetcher.
         try {
-          const mr = await fetch(mediaUrl, { headers,redirect:'error',signal:AbortSignal.timeout(20000) });
-          if (!mr.ok) {
-            console.error('[mediaProxy] Fetch failed:');
-            return res.status(mr.status).json({ error: "Operation is temporarily unavailable." });
-          }
-          const ct = mr.headers.get('content-type') || 'application/octet-stream';
-          if(/^(?:application|text)\/(?:[^;]*\+)?json(?:;|$)/i.test(ct.trim()))return res.status(415).json({error:'URL proxy supports media, not API responses.'});
-          const buf=await boundedProxyBytes(mr);
-          proxyHeaders(res,safeProxyMime(ct));
-          return res.send(buf);
+          const media = await proxyMediaUrl(mediaUrl, { supabase, evolutionUrl: EVOLUTION_API_URL, allowInternalEvolution: process.env.WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION === 'true' });
+          proxyHeaders(res, media.mime);
+          return res.send(media.buffer);
         } catch (err: any) {
           if(err instanceof MediaInputError)return res.status(err.status).json({success:false,error:err.message});
           console.error('[mediaProxy] Error:');
