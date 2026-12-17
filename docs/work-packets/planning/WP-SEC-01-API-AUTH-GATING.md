@@ -64,3 +64,14 @@ Client and server must ship together: a new server with an old cached SPA return
 ## Rollback
 
 Revert the commit; no data change.
+
+
+## Review outcome (2026-12-16) and release-note corrections
+
+Independent security and QA reviews of `93a1938`: PASS, no blocker.
+
+- **Cron check (corrected):** on this base `api/crm.ts` reads only `x-cron-secret` / `?secret=`, and fails open when `CRON_SECRET` is unset. Vercel cron sends `Authorization: Bearer $CRON_SECRET`, so with the secret set the scheduled run already returns 401 on master. PR #39 adds the Bearer form and #42 makes it fail closed. The post-deploy check is therefore "the 09:00 run returns 200", verified together with #39/#42, not assumed.
+- **Settings 'Run now' button** (`Settings.tsx` ~662) sends no credentials: once the cron path is correctly protected it returns 401. Follow-up: a session-authenticated owner/manager route for the button (it is the single allow-listed SPA call).
+- **Reps and `enrichLead`/`toggleRule`:** now owner/manager only; confirm with the owner that reps do not need `enrichLead` (`ContactProfile.tsx:234`).
+- **`dismiss` trusts `dismissedBy` from the request body** (impersonation of the dismissing user); tasks have no per-assignee checks. Follow-up.
+- **Still anonymous (owner decisions):** `crm?target=analyze` (writes/reads `call_insights` with the service-role client; its CORS header is also gone, native companion unaffected, a browser-based caller would break) and all of `api/recordings.ts`. WhatsApp and WooCommerce webhook signature validation is a separate P1 not re-verified here. Recommended companion design: per-device bearer token, constant-time compare.
