@@ -166,7 +166,7 @@ const ContactProfileContent: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const r = await fetch(`/api/contacts?id=${id}`);
+      const r = await fetch(`/api/contacts?id=${id}`, { headers: authHeaders() });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const json = await r.json();
       setContact(json.contact);
@@ -233,7 +233,7 @@ const ContactProfileContent: React.FC = () => {
 
       const response = await fetch('/api/contacts?action=enrichLead', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(requestBody)
       });
 
@@ -326,7 +326,7 @@ const ContactProfileContent: React.FC = () => {
     try {
       const mergeResponse = await fetch('/api/contacts?action=mergeContacts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           primaryContactId: id,
           duplicateContactId: selectedDuplicateId,
@@ -360,7 +360,7 @@ const ContactProfileContent: React.FC = () => {
     if (!id) return;
 
     try {
-      const r = await fetch(`/api/crm?target=organizations&action=getOrganizations&contactId=${id}`);
+      const r = await fetch(`/api/crm?target=organizations&action=getOrganizations&contactId=${id}`, { headers: authHeaders() });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const json = await r.json();
       setOrganizations(json.organizations || []);
@@ -377,7 +377,7 @@ const ContactProfileContent: React.FC = () => {
 
     try {
       // Search for organizations by name
-      const r = await fetch(`/api/contacts?search=${encodeURIComponent(searchTerm)}&limit=10`);
+      const r = await fetch(`/api/contacts?search=${encodeURIComponent(searchTerm)}&limit=10`, { headers: authHeaders() });
       if (r.ok) {
         const json = await r.json();
         // Filter for organization-type contacts only
@@ -398,7 +398,7 @@ const ContactProfileContent: React.FC = () => {
     try {
       const r = await fetch('/api/crm?target=organizations&action=linkContact', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           contactId: id,
           organizationId: selectedOrg.id,
@@ -439,7 +439,7 @@ const ContactProfileContent: React.FC = () => {
     try {
       const r = await fetch('/api/crm?target=organizations&action=unlinkContact', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ linkId })
       });
 
@@ -494,7 +494,7 @@ const ContactProfileContent: React.FC = () => {
     try {
       const r = await fetch(`/api/contacts?action=addNote&id=${id}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ content: noteText.trim() }),
       });
       if (r.ok) { setShowNoteForm(false); setNoteText(''); await load(); }
@@ -1113,7 +1113,7 @@ const ContactProfileContent: React.FC = () => {
                     const params = new URLSearchParams();
                     if (contact.email) params.set('email', contact.email);
                     if (contact.phone) params.set('phone', contact.phone);
-                    const r = await fetch(`/api/contacts?action=searchOrders&${params}`);
+                    const r = await fetch(`/api/contacts?action=searchOrders&${params}`, { headers: authHeaders() });
                     const data = await r.json();
                     setOrderSearchResults(data.orders || []);
                   } catch (_) {}
@@ -1174,7 +1174,7 @@ const ContactProfileContent: React.FC = () => {
                                 try {
                                   await fetch(`/api/contacts?action=linkOrder&id=${id}`, {
                                     method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
+                                    headers: { 'Content-Type': 'application/json', ...authHeaders() },
                                     body: JSON.stringify({ orderId: o.id }),
                                   });
                                   await load();

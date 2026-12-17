@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import * as cheerio from 'cheerio';
 import { editContact } from '../src/lib/contacts/edit-server.js';
+import { authenticateRequest, MANAGER_ROLES } from '../src/lib/api-auth.js';
 import { normalizePhone, resolveContactIdentity, searchPattern, type ResolveOutcome } from '../src/lib/contacts/identity.js';
 
 const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
@@ -21,12 +22,18 @@ async function resolveContact(opts: {
   return resolveContactIdentity(supabase, opts);
 }
 
+export const MANAGER_ONLY_ACTIONS = new Set(['mergeContacts', 'migrate', 'enrichContacts', 'previewEnrichment', 'enrichLead']);
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  // WP-SEC-01: no wildcard CORS (the SPA is same-origin); Authorization is a permitted header.
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.query.action === 'editIdentity') return editContact(req, res);
+  if (req.query.action === 'editIdentity') return editContact(req, res); // self-gated: active owner/manager
+  // Session required for every other action, before any DB access. Spend / SSRF / destructive
+  // actions additionally require owner or manager.
+  const caller = await authenticateRequest(req, res, MANAGER_ONLY_ACTIONS.has(req.query.action as string) ? MANAGER_ROLES : undefined);
+  if (!caller) return;
   if (!supabase) return res.status(503).json({ error: 'Supabase not configured' });
 
   const { action, id } = req.query as Record<string, string>;
@@ -58,7 +65,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!body.email && !body.phone) return res.status(400).json({ error: 'email or phone required' });
     const result = await resolveContact({ name: body.name || 'Unknown', email: body.email, phone: body.phone, source: body.source || 'MANUAL', company: body.company });
     if (result.status === 'ambiguous') {
-      // Unauthenticated route: report only that review is needed, never candidate ids or PII.
+      // Session-gated since WP-SEC-01; still report only that review is needed, never candidate ids or PII.
       return res.status(409).json({ status: 'ambiguous', candidateCount: result.candidates.length, error: 'Multiple contacts match; human review required. Nothing was linked, created or merged.' });
     }
     if (result.status === 'matched' || result.status === 'created') return res.status(200).json({ id: result.id, created: result.status === 'created' });

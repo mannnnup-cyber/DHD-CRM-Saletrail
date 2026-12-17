@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { Upload, Plus, Download, FileText, Check, Users, Phone, Mail, MapPin, Tag, MessageSquare, Trash2, ExternalLink } from 'lucide-react';
+import { authHeaders } from '../lib/auth';
 
 const CATEGORIES = [
   'Logo Design', 'Packaging', 'Signage', 'Vehicle Wrap', 'Apparel',
@@ -157,7 +158,7 @@ const LeadImport: React.FC = () => {
     try {
       const response = await fetch('/api/contacts?action=previewEnrichment', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ contacts: csvData, sampleSize: 5 })
       });
 
@@ -186,7 +187,7 @@ const LeadImport: React.FC = () => {
     try {
       const response = await fetch('/api/contacts?action=enrichContacts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ contacts: csvData })
       });
 

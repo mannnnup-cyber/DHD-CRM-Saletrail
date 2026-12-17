@@ -46,6 +46,13 @@ vi.mock('@supabase/supabase-js', () => {
   return { createClient };
 });
 
+// WP-SEC-01: the handler now requires a session. These tests target the identity/search logic, not the
+// gate (see tests/api-auth-gating.test.ts), so the gate is satisfied with an active owner.
+vi.mock('../src/lib/api-auth.js', () => ({
+  MANAGER_ROLES: ['owner', 'manager'],
+  authenticateRequest: async () => ({ userId: 'test-owner', email: 'owner@example.test', role: 'owner' }),
+}));
+
 import handler from './contacts';
 
 async function call(query: Record<string, string>, method = 'GET', body?: any) {
