@@ -8,6 +8,11 @@ Entries are newest first. Each entry covers a development session or sprint.
 - **SPA:** `authHeaders()` on every gated SPA call (the scan test pins the set: 26 gated calls plus the single allow-listed Settings cron 'Run now' call); scan test prevents regressions.
 - **Release:** ship client and server together; re-login after deploy; verify cron. Open owner questions in `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`. Full suite 1035 passing, tsc and build pass.
 
+## 2026-12-16 — WP-SEC-02 scraper SSRF guard (branch `fix/scrape-ssrf-guard`, local, not deployed)
+
+- **Security:** `scrapeWebsite` in `api/contacts.ts` now uses `src/lib/safe-fetch.ts`: http/https on 80/443 only, no userinfo, all resolved addresses must be public (IPv4/IPv6/mapped/obfuscated forms), connection pinned to the validated IP, manual redirects (max 3, each revalidated, no https->http), 8s total, 1MB cap, HTML only, generic errors. Extraction logic unchanged.
+- **Tests:** 75 new tests, no external network; three guards mutation-checked. Full suite 1110 passing, tsc and build pass. Other fetch sites listed in `docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md`.
+
 ---
 
 ## 2026-12-14 — F4 contact reconciliation (branch `feat/f4-contact-reconciliation`, local, not deployed)
