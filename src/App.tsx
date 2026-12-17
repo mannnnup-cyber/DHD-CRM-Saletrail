@@ -29,6 +29,7 @@ import ContactProfile from './pages/ContactProfile';
 import SocialMedia from './pages/SocialMedia';
 import ContactModal from './components/ContactModal';
 import ActionList from './components/ActionList';
+import { authHeaders } from './lib/auth';
 import {
   Menu, Bell, Search, X, LogOut, User,
   ChevronDown, AlertTriangle, Smartphone
@@ -143,7 +144,7 @@ const AppInner: React.FC = () => {
   }, [searchQuery, state.leads, state.deals]);
 
   useEffect(() => {
-    fetch('/api/crm?target=opportunities')
+    fetch('/api/crm?target=opportunities', { headers: authHeaders() })
       .then(r => r.json())
       .then(json => setUnreadCount(json.count || 0))
       .catch(() => {});

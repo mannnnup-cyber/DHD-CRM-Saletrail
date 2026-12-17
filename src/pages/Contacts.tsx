@@ -4,6 +4,7 @@ import {
   Users, Search, RefreshCw, ShoppingCart, MessageCircle,
   Mail, Phone, User, TrendingUp, ChevronRight, AlertCircle
 } from 'lucide-react';
+import { authHeaders } from '../lib/auth';
 
 interface Contact {
   id: string;
@@ -81,7 +82,7 @@ const Contacts: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const r = await fetch('/api/contacts');
+      const r = await fetch('/api/contacts', { headers: authHeaders() });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const json = await r.json();
       setContacts(json.contacts || []);

@@ -8,7 +8,20 @@ const before=(file:string)=>execFileSync('git',['show',baseline+':'+file],{encod
 const current=(file:string)=>fs.readFileSync(path.resolve(file),'utf8').replace(/\r\n/g,'\n');
 // App and WhatsApp UI have explicitly scoped F1 navigation/media changes; security
 // implementation and the Settings/Companion consumers remain byte-identical.
-it.each(['api/settings.ts','src/lib/settings/server.ts','src/lib/settings/projection.ts','src/lib/settings/client.ts','src/lib/inbox/email-server.ts','src/lib/auth.ts','src/pages/Settings.tsx','src/pages/CompanionApp.tsx'])('%s preserves the released SECURITY-001A baseline',file=>{expect(current(file)).toBe(before(file));});
+it.each(['api/settings.ts','src/lib/settings/server.ts','src/lib/settings/projection.ts','src/lib/settings/client.ts','src/lib/inbox/email-server.ts','src/lib/auth.ts','src/pages/CompanionApp.tsx'])('%s preserves the released SECURITY-001A baseline',file=>{expect(current(file)).toBe(before(file));});
+// WP-SEC-01: Settings.tsx may differ from the baseline ONLY by the Authorization header added to the two
+// gated automation calls (getStatus, toggleRule). Stripping exactly those insertions must restore the baseline
+// byte for byte, so every other line (including the ungated automation run call) is still pinned.
+it('src/pages/Settings.tsx differs from the SECURITY-001A baseline only by authHeaders on gated crm calls',()=>{
+ const now=current('src/pages/Settings.tsx');
+ const edits:[string,string][]=[
+  ["fetch('/api/crm?target=automation&action=getStatus', { headers: authHeaders() })","fetch('/api/crm?target=automation&action=getStatus')"],
+  ["fetch('/api/crm?target=automation&action=toggleRule', {\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json', ...authHeaders() },","fetch('/api/crm?target=automation&action=toggleRule', {\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json' },"],
+ ];
+ let restored=now;
+ for(const[withAuth,original]of edits){expect(restored.split(withAuth).length-1).toBe(1);restored=restored.replace(withAuth,original);}
+ expect(restored).toBe(before('src/pages/Settings.tsx'));
+});
 it('unrelated WhatsApp behavior stays unchanged apart from explicit private log/error/raw redaction',()=>{
  function extract(source:string){
   const ast=ts.createSourceFile('api.ts',source,ts.ScriptTarget.Latest,true);

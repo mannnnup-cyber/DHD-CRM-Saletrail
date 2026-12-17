@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Download, TrendingUp, Phone, DollarSign, Target, Mail, MessageCircle, RefreshCw, AlertTriangle, Users } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell } from 'recharts';
+import { authHeaders } from '../lib/auth';
 
 interface DashboardData {
   kpis: {
@@ -40,7 +41,7 @@ const Reports: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const r = await fetch('/api/crm');
+      const r = await fetch('/api/crm', { headers: authHeaders() });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       setData(await r.json());
     } catch (e: any) {
