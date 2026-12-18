@@ -43,11 +43,9 @@ export async function handleDeviceTokenAdmin(req: VercelRequest, res: VercelResp
     // deviceTokenCreate
     const label = typeof body.label === 'string' ? body.label.trim() : '';
     if (!label || label.length > 80) return res.status(400).json({ success: false, error: 'A label of 1 to 80 characters is required.' });
-    let devicePhone: string | null = null;
-    if (body.devicePhone !== undefined && body.devicePhone !== null && body.devicePhone !== '') {
-      devicePhone = digitsOnly(body.devicePhone);
-      if (typeof body.devicePhone !== 'string' || !/^[0-9]{7,15}$/.test(devicePhone)) return res.status(400).json({ success: false, error: 'Device phone must be 7 to 15 digits.' });
-    }
+    // Every token is bound to one phone (same digit normalisation as the binding check).
+    const devicePhone = typeof body.devicePhone === 'string' ? digitsOnly(body.devicePhone) : '';
+    if (!/^[0-9]{7,15}$/.test(devicePhone)) return res.status(400).json({ success: false, error: 'Device phone is required (7 to 15 digits).' });
     const { count, error: countError } = await db.from('device_tokens').select('id', { count: 'exact', head: true }).is('revoked_at', null);
     if (countError) return unavailable();
     if ((count ?? 0) >= MAX_ACTIVE_TOKENS) return res.status(409).json({ success: false, error: 'Too many active device tokens. Revoke unused tokens first.' });

@@ -8,6 +8,8 @@ interface TokenRow { id: string; label: string; device_phone: string | null; tok
  * Owner-only management of per-phone companion tokens (WP-SEC-05). The raw token is shown exactly once,
  * right after creation. Non-owners get a 403 from the API and the panel renders nothing.
  */
+const digitsLen = (v: string) => v.replace(/\D/g, '').length;
+
 const DeviceTokensPanel: React.FC = () => {
   const [tokens, setTokens] = useState<TokenRow[] | null>(null);
   const [label, setLabel] = useState('');
@@ -35,7 +37,7 @@ const DeviceTokensPanel: React.FC = () => {
       const r = await fetch('/api/whatsapp?action=deviceTokenCreate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify({ label, devicePhone: phone || undefined }),
+        body: JSON.stringify({ label, devicePhone: phone }),
       });
       const d = await r.json();
       if (!r.ok || !d.success) { setError(d.error || 'Could not create the token.'); return; }
@@ -63,11 +65,11 @@ const DeviceTokensPanel: React.FC = () => {
         <KeyRound className="w-4 h-4 text-amber-400" />
         <h4 className="text-sm font-semibold text-white">Phone access tokens</h4>
       </div>
-      <p className="text-xs text-gray-400 mb-3">Create one token per phone and paste it into the app's Device token setting. Revoke it here if a phone is lost.</p>
+      <p className="text-xs text-gray-400 mb-3">Create one token per phone (enter the phone number the app uses) and paste it into the app's Device token setting. Revoke it here if a phone is lost.</p>
       <div className="flex gap-2 mb-2">
         <input value={label} onChange={e => setLabel(e.target.value)} maxLength={80} placeholder="Label (e.g. Sales phone 1)" className="flex-1 min-w-0 bg-gray-800 rounded-lg px-2.5 py-1.5 text-xs text-white" />
-        <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone (optional)" className="w-28 bg-gray-800 rounded-lg px-2.5 py-1.5 text-xs text-white" />
-        <button onClick={create} disabled={busy || !label.trim()} className="px-3 py-1.5 text-xs rounded-lg bg-amber-500 text-black disabled:opacity-50">Create</button>
+        <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone (required)" className="w-28 bg-gray-800 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+        <button onClick={create} disabled={busy || !label.trim() || digitsLen(phone) < 7} className="px-3 py-1.5 text-xs rounded-lg bg-amber-500 text-black disabled:opacity-50">Create</button>
       </div>
       {error && <p className="text-xs text-red-400 mb-2">{error}</p>}
       {fresh && (

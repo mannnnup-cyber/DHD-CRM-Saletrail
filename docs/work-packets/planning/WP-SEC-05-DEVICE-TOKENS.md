@@ -19,13 +19,13 @@ The companion app sends no credentials. `api/recordings.ts` (upload, list, trans
 - Behaviour: valid token proceeds (a phone-bound token must match the request phone, else 403; for `ackCommand` the command's own `device_phone` is checked); invalid, revoked, malformed or user-JWT credential is 401 ALWAYS; no credential is 401 only when enforcing, otherwise allowed with the log line `[device-auth] unauthenticated device call action=<x>` (no phone, IP, token or hash).
 - `api/whatsapp.ts`: gate runs once at the top of the handler for the four device actions (before the switch, so pinned case bodies are unchanged; `tests/settings-scope.test.ts` needed no change). `addWhatsAppCall` was added to the list in the brief because the app calls it too.
 - `getForwardStatus` is NOT gated: it is used by the web SPA (`Settings.tsx`, no session). The app's `useForwarding.ts` calls it with a relative URL inside the WebView (bundled assets), so it is not a device call. It and `sendForwardCommand` remain anonymous (pre-existing, flagged below).
-- `api/recordings.ts`: `uploadRecording` authenticates the device BEFORE parsing the multipart body, binds `device_phone` after parsing (temp file deleted on refusal); `listRecordings` and `getTranscript` need a session (non-managers list only their own user_id); `processTranscriptions`/`transcribe` need owner or manager. No SPA code calls any recordings action (grep of `src/`), so no `authHeaders()` change was needed.
-- Management (no new api file): `deviceTokenCreate` (POST), `deviceTokenList` (GET), `deviceTokenRevoke` (POST) routed from `api/whatsapp.ts` to `src/lib/device-tokens-admin.ts`, owner only via `authenticateRequest`. List returns prefix, label, phone, timestamps, never hashes. Max 200 active tokens. UI: `src/components/DeviceTokensPanel.tsx` inside the Companion connect card (owners only; renders nothing otherwise).
+- `api/recordings.ts`: `uploadRecording` authenticates the device BEFORE parsing the multipart body, binds `device_phone` after parsing (temp file deleted on refusal); `listRecordings` and `getTranscript` need a session (non-managers list only their own user_id and read only transcripts of recordings whose user_id is theirs, 404 otherwise); `processTranscriptions`/`transcribe` need owner or manager. No SPA code calls any recordings action (grep of `src/`), so no `authHeaders()` change was needed.
+- Management (no new api file): `deviceTokenCreate` (POST, label and devicePhone both required: every token is phone-bound), `deviceTokenList` (GET), `deviceTokenRevoke` (POST) routed from `api/whatsapp.ts` to `src/lib/device-tokens-admin.ts`, owner only via `authenticateRequest`. List returns prefix, label, phone, timestamps, never hashes. Max 200 active tokens. UI: `src/components/DeviceTokensPanel.tsx` inside the Companion connect card (owners only; renders nothing otherwise).
 
 ## Rollout plan
 
 1. Apply the migration (owner) and deploy the server with enforce OFF (default). Nothing changes for existing phones.
-2. Owner creates one token per phone (Calls page, Companion connect, Phone access tokens) and installs the updated app with the token pasted in. Bind the phone as the digits the app stores as its device phone.
+2. Owner creates one token per phone, entering that phone's number (required; Calls page, Companion connect, Phone access tokens) and installs the updated app with the token pasted in. Bind the phone as the digits the app stores as its device phone.
 3. Watch the logs for `[device-auth] unauthenticated device call`; when the count stays at zero across a full sync cycle (CommandWorker 15 min, SyncWorker 60 min) all phones have migrated.
 4. Owner sets `DEVICE_TOKEN_ENFORCE=true` in Vercel and redeploys; verify an old/tokenless call returns 401 and a tokened phone still syncs.
 5. Lost phone or leak: revoke in the panel; effective on the next request.
@@ -40,6 +40,17 @@ Mutation checks (each failed the suite, then reverted): enforce mode forced off 
 
 - Companion-app patch (send `Authorization: Bearer`, Device token setting, warning when unset) is the next step; until then every phone is unauthenticated and logged.
 - Anonymous and unchanged: `getForwardStatus` (returns target numbers), `sendForwardCommand` (comment says managers/owners but no check exists), `getGSMCalls`, `getInsights`, `checkVersion`; `crm?target=analyze` (WP-SEC-01). Follow-up WP recommended.
-- An unbound token may act for any phone; prefer binding. Token bound to digits must equal the digits the app sends (country-code form matters).
+- Tokens are always phone-bound (create requires devicePhone; the DB column stays nullable for legacy rows, where a null-phone token acts for any phone). Token bound to digits must equal the digits the app sends (country-code form matters).
 - `api/recordings.ts` has `bodyParser:false`, so JSON actions read `req.body` that Vercel may not populate (pre-existing; actions were already unreliable). Not changed.
 - Tokens are bearer secrets stored on the phone (app side, plain app storage unless the app patch says otherwise).
+
+## Follow-ups (not in this packet)
+
+- `getForwardStatus`, `sendForwardCommand`, `getGSMCalls`, `getInsights` are still anonymous.
+- Add a token expiry column (`expires_at`) and enforce it in `verifyDeviceToken`.
+- `api/recordings.ts` org_id scoping: `listRecordings` trusts a body `org_id`; `getTranscript`/upload are not org-scoped.
+- Confirm `api/recordings.ts` prefers `SUPABASE_SECRET_KEY` (it does: `SUPABASE_SECRET_KEY || SUPABASE_SERVICE_ROLE_KEY`) and that Vercel has it set.
+
+## Review fixes (post Security/QA PASS at c7644b0)
+
+`getTranscript` ownership check for non-managers; `devicePhone` required at token creation. Tests: transcript ownership, missing/short/non-string phone rejected. Mutation checks: ownership check removed (1 failure), phone requirement relaxed to optional (1 failure).

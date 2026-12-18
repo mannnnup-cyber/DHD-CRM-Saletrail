@@ -340,7 +340,8 @@ async function handleListRecordings(
  */
 async function handleGetTranscript(
   req: VercelRequest,
-  res: VercelResponse
+  res: VercelResponse,
+  caller: ApiCaller
 ) {
   try {
     const call_id = req.body.call_id || '';
@@ -350,6 +351,19 @@ async function handleGetTranscript(
         success: false,
         error: 'Missing call_id',
       });
+    }
+
+    // Non-managers may read only transcripts of recordings that belong to them; 404 otherwise
+    // (same answer for "missing" and "not yours" so ids cannot be probed).
+    if (!MANAGER_ROLES.includes(caller.role)) {
+      const { data: owned, error: ownedError } = await supabase
+        .from('audio_recordings')
+        .select('recording_id')
+        .eq('call_id', call_id)
+        .eq('user_id', caller.userId)
+        .limit(1);
+      if (ownedError) return res.status(500).json({ success: false, error: "Operation is temporarily unavailable." });
+      if (!owned || owned.length === 0) return res.status(404).json({ success: false, error: 'Not found' });
     }
 
     const { data: transcript, error } = await supabase
@@ -412,9 +426,11 @@ export default async function handler(
         return await handleListRecordings(req, res, caller);
       }
 
-      case 'getTranscript':
-        if (!await authenticateRequest(req, res)) return;
-        return await handleGetTranscript(req, res);
+      case 'getTranscript': {
+        const caller = await authenticateRequest(req, res);
+        if (!caller) return;
+        return await handleGetTranscript(req, res, caller);
+      }
 
       // Transcription actions (merged from transcribe.ts). These spend OpenAI money: owner/manager only.
       case 'processTranscriptions':

@@ -297,8 +297,16 @@ describe('api/recordings non-device actions need a user session', () => {
     expect((await call('listRecordings', { user_id: 'u-manager', org_id: 'o' }, 'sess-rep')).code).toBe(403);
     expect((await call('listRecordings', { user_id: 'u-rep', org_id: 'o' }, 'sess-manager')).code).toBe(200);
   });
-  it('getTranscript works for any active session', async () => {
-    expect((await call('getTranscript', { call_id: 'c' }, 'sess-rep')).code).toBe(200);
+  it('getTranscript: non-managers read only transcripts of their own recordings (404 otherwise), managers any', async () => {
+    h.tables.audio_recordings = [{ recording_id: 'r1', call_id: 'c-own', user_id: 'u-rep' }, { recording_id: 'r2', call_id: 'c-other', user_id: 'u-manager' }];
+    h.tables.call_transcripts = [{ call_id: 'c-own', text: 'mine' }, { call_id: 'c-other', text: 'theirs' }];
+    const own = await call('getTranscript', { call_id: 'c-own' }, 'sess-rep');
+    expect(own.code).toBe(200); expect(own.payload.transcript.text).toBe('mine');
+    const other = await call('getTranscript', { call_id: 'c-other' }, 'sess-rep');
+    expect(other.code).toBe(404); expect(JSON.stringify(other.payload)).not.toContain('theirs');
+    expect((await call('getTranscript', { call_id: 'c-missing' }, 'sess-rep')).code).toBe(404);
+    expect((await call('getTranscript', { call_id: 'c-other' }, 'sess-manager')).payload.transcript.text).toBe('theirs');
+    expect((await call('getTranscript', { call_id: 'c-other' }, 'sess-owner')).code).toBe(200);
   });
 });
 
@@ -334,11 +342,11 @@ describe('owner-only token management', () => {
     expect(created.headers['Cache-Control']).toBe('private, no-store');
   });
   it('two creations produce different tokens', async () => {
-    const a = await admin('deviceTokenCreate', 'sess-owner', { label: 'a' }), b = await admin('deviceTokenCreate', 'sess-owner', { label: 'b' });
+    const a = await admin('deviceTokenCreate', 'sess-owner', { label: 'a', devicePhone: '18765550101' }), b = await admin('deviceTokenCreate', 'sess-owner', { label: 'b', devicePhone: '18765550102' });
     expect(a.payload.token).not.toBe(b.payload.token);
   });
   it('revocation takes effect on the very next device request', async () => {
-    const created = await admin('deviceTokenCreate', 'sess-owner', { label: 'x' });
+    const created = await admin('deviceTokenCreate', 'sess-owner', { label: 'x', devicePhone: PHONE });
     const tok = 'Bearer ' + created.payload.token;
     expect((await device[2].run(tok)).code).toBe(200);
     expect((await admin('deviceTokenRevoke', 'sess-owner', { id: created.payload.tokenInfo.id })).code).toBe(200);
@@ -354,6 +362,7 @@ describe('owner-only token management', () => {
     expect((await admin('deviceTokenCreate', 'sess-owner', { label: '' })).code).toBe(400);
     expect((await admin('deviceTokenCreate', 'sess-owner', { label: 'x'.repeat(81) })).code).toBe(400);
     expect((await admin('deviceTokenCreate', 'sess-owner', { label: 'x', devicePhone: '12ab' })).code).toBe(400);
+    for (const missing of [undefined, null, '', '   ', 18765550100, '123456']) expect((await admin('deviceTokenCreate', 'sess-owner', { label: 'x', devicePhone: missing })).code, String(missing)).toBe(400);
     expect((await admin('deviceTokenRevoke', 'sess-owner', { id: 'not-a-uuid' })).code).toBe(400);
     expect((await admin('deviceTokenList', 'sess-owner', undefined, 'POST')).code).toBe(405);
     expect((await admin('deviceTokenCreate', 'sess-owner', { label: 'x' }, 'GET')).code).toBe(405);
@@ -361,8 +370,8 @@ describe('owner-only token management', () => {
   });
   it('refuses to create beyond the active token cap, but revoked tokens do not count', async () => {
     for (let i = 0; i < 200; i++) seedToken();
-    expect((await admin('deviceTokenCreate', 'sess-owner', { label: 'x' })).code).toBe(409);
+    expect((await admin('deviceTokenCreate', 'sess-owner', { label: 'x', devicePhone: PHONE })).code).toBe(409);
     h.tables.device_tokens[0].revoked_at = new Date().toISOString();
-    expect((await admin('deviceTokenCreate', 'sess-owner', { label: 'x' })).code).toBe(200);
+    expect((await admin('deviceTokenCreate', 'sess-owner', { label: 'x', devicePhone: PHONE })).code).toBe(200);
   });
 });
