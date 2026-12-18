@@ -7,6 +7,10 @@
  * - POST /api/recordings?action=uploadRecording  - Upload call recording file
  * - POST /api/recordings?action=listRecordings   - List pending recordings
  * - POST /api/recordings?action=getTranscript    - Get transcript for a call
+ *
+ * Auth (WP-SEC-05): uploadRecording is device-facing (per-device bearer token, see src/lib/device-auth.ts).
+ * listRecordings/getTranscript need a user session; processTranscriptions/transcribe (OpenAI spend) need
+ * an owner or manager session.
  */
 
 import { createClient } from '@supabase/supabase-js';
@@ -14,6 +18,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import formidable from 'formidable';
 import fs from 'fs';
 import path from 'path';
+import { authenticateRequest, MANAGER_ROLES, type ApiCaller } from '../src/lib/api-auth.js';
+import { authenticateDevice, deviceBindingAllows, denyBinding, type DeviceContext } from '../src/lib/device-auth.js';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -149,7 +155,8 @@ async function uploadToStorage(
  */
 async function handleUploadRecording(
   req: VercelRequest,
-  res: VercelResponse
+  res: VercelResponse,
+  device: DeviceContext
 ) {
   try {
     const { fields, files } = await parseFormData(req);
@@ -163,6 +170,13 @@ async function handleUploadRecording(
     const file         = files.file?.[0];
 
     console.log('[recordings] Upload request:');
+
+    // A phone-bound device token may only upload for its own phone. Checked after the multipart parse
+    // because device_phone is a form field; the temp files are removed on rejection.
+    if (!deviceBindingAllows(device, device_phone)) {
+      for (const list of Object.values(files || {}) as any[]) for (const f of [list].flat()) { try { if (f?.filepath) fs.unlinkSync(f.filepath); } catch (_) {} }
+      return denyBinding(res);
+    }
 
     if (!file || !filename) {
       return res.status(400).json({ success: false, error: 'Missing file or filename' });
@@ -276,11 +290,17 @@ async function handleUploadRecording(
  */
 async function handleListRecordings(
   req: VercelRequest,
-  res: VercelResponse
+  res: VercelResponse,
+  caller: ApiCaller
 ) {
   try {
     const user_id = req.body.user_id || '';
     const org_id = req.body.org_id || '';
+
+    // Non-managers may list only their own recordings.
+    if (!MANAGER_ROLES.includes(caller.role) && user_id !== caller.userId) {
+      return res.status(403).json({ success: false, error: 'Insufficient permissions' });
+    }
 
     if (!user_id || !org_id) {
       return res.status(400).json({
@@ -320,7 +340,8 @@ async function handleListRecordings(
  */
 async function handleGetTranscript(
   req: VercelRequest,
-  res: VercelResponse
+  res: VercelResponse,
+  caller: ApiCaller
 ) {
   try {
     const call_id = req.body.call_id || '';
@@ -330,6 +351,19 @@ async function handleGetTranscript(
         success: false,
         error: 'Missing call_id',
       });
+    }
+
+    // Non-managers may read only transcripts of recordings that belong to them; 404 otherwise
+    // (same answer for "missing" and "not yours" so ids cannot be probed).
+    if (!MANAGER_ROLES.includes(caller.role)) {
+      const { data: owned, error: ownedError } = await supabase
+        .from('audio_recordings')
+        .select('recording_id')
+        .eq('call_id', call_id)
+        .eq('user_id', caller.userId)
+        .limit(1);
+      if (ownedError) return res.status(500).json({ success: false, error: "Operation is temporarily unavailable." });
+      if (!owned || owned.length === 0) return res.status(404).json({ success: false, error: 'Not found' });
     }
 
     const { data: transcript, error } = await supabase
@@ -379,18 +413,29 @@ export default async function handler(
 
   try {
     switch (action) {
-      case 'uploadRecording':
-        return await handleUploadRecording(req, res);
+      case 'uploadRecording': {
+        // Device-facing: per-device bearer token. Authenticate BEFORE reading the multipart body.
+        const device = await authenticateDevice(req, res, action);
+        if (!device) return;
+        return await handleUploadRecording(req, res, device);
+      }
 
-      case 'listRecordings':
-        return await handleListRecordings(req, res);
+      case 'listRecordings': {
+        const caller = await authenticateRequest(req, res);
+        if (!caller) return;
+        return await handleListRecordings(req, res, caller);
+      }
 
-      case 'getTranscript':
-        return await handleGetTranscript(req, res);
+      case 'getTranscript': {
+        const caller = await authenticateRequest(req, res);
+        if (!caller) return;
+        return await handleGetTranscript(req, res, caller);
+      }
 
-      // Transcription actions (merged from transcribe.ts)
+      // Transcription actions (merged from transcribe.ts). These spend OpenAI money: owner/manager only.
       case 'processTranscriptions':
       case 'transcribe':
+        if (!await authenticateRequest(req, res, MANAGER_ROLES)) return;
         return await handleProcessTranscriptions(req, res);
 
       default:

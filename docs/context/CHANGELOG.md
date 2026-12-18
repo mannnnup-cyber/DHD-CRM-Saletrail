@@ -2,6 +2,10 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-17 — WP-SEC-05 per-device tokens (branch `feat/device-token`, local, server side, not deployed)
+
+- **Security:** companion endpoints (`addGSMCall`, `addWhatsAppCall`, `getDeviceCommands`, `ackCommand`, recordings `uploadRecording`) accept per-device bearer tokens (`device_tokens`, hashed, optional phone binding). Enforcement is off by default (`DEVICE_TOKEN_ENFORCE=true` to enable); tokenless calls are counted in logs; bad/revoked tokens are always 401. `api/recordings.ts` list/transcript need a session, transcribe needs owner/manager. Owner-only create/list/revoke actions plus a small panel in Companion connect. Migration not applied. `getTranscript` is limited to the caller's own recordings for non-managers; `devicePhone` is required when creating a token. Details and rollout: `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
+
 ## 2026-12-17 — WP-SEC-04 WhatsApp mediaProxy SSRF (branch `fix/media-proxy-ssrf`, local, not deployed)
 
 - **Security:** `mediaProxy?url=` previously fetched any http/https URL for any authenticated user. It now requires an exact stored `media_url` match or the configured Evolution host, and fetches through `safeFetchMedia` (public IPs, pinned, revalidated redirects, image/audio/video/pdf only, 4.4MB cap). Opt-in `WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION=true` exempts exactly the configured Evolution host:port (default off). `msgId` mode unchanged. Tests: `tests/f1-media-api.test.ts`, `tests/safe-fetch.test.ts`.
