@@ -90,6 +90,12 @@ describe('percentiles and report', () => {
     const rep = buildReport([conv('a', [ev('inbound', '2026-12-14T15:00:00Z'), ev('outbound', '2026-12-14T15:05:00Z'), ev('inbound', '2026-12-14T16:00:00Z')])], { slaTargetMs: 3_600_000 });
     expect(rep.sla).toMatchObject({ met: 1, breached: 0, pending: 0 }); expect(rep.unanswered.count).toBe(1);
   });
+  it('SLA boundary: reply exactly at target is met, one ms over is breached', () => {
+    const a = conv('a', [ev('inbound', '2026-12-14T15:00:00.000Z'), ev('outbound', '2026-12-14T16:00:00.000Z')]);
+    const b = conv('b', [ev('inbound', '2026-12-14T15:00:00.000Z'), ev('outbound', '2026-12-14T16:00:00.001Z')]);
+    expect(buildReport([a], { slaTargetMs: 3_600_000 }).sla).toMatchObject({ met: 1, breached: 0 });
+    expect(buildReport([b], { slaTargetMs: 3_600_000 }).sla).toMatchObject({ met: 0, breached: 1 });
+  });
   it('uses business-hours clock for SLA when configured and groups unknown responders', () => {
     // wall 11.5h but business 30m -> met at 1h target
     const r = conv('a', [ev('inbound', '2026-12-15T03:00:00Z'), ev('outbound', '2026-12-15T14:30:00Z')], hrs);
@@ -114,7 +120,6 @@ function sbFake(messages: any[], chats: any[]) {
     const rows = table === 'whatsapp_messages' ? messages : chats; const q: any = {};
     for (const k of ['select', 'gte', 'order']) q[k] = () => q;
     q.range = async (a: number, b: number) => ({ data: rows.slice(a, b + 1), error: null });
-    q.then = (r: any) => r({ data: rows, error: null });
     for (const k of ['insert', 'update', 'upsert', 'delete']) q[k] = () => { m.writes.push(table + '.' + k); return q; };
     return q;
   } };
@@ -138,6 +143,20 @@ describe('handleResponseTimes', () => {
   });
   it('validates parameters', async () => {
     for (const q of [{ days: '0' }, { days: '91' }, { slaMinutes: 'x' }, { tzOffsetMinutes: '-300' }, { tzOffsetMinutes: '-300', openDays: '1,9', startMinute: '540', endMinute: '1020' }]) expect((await call(q)).code, JSON.stringify(q)).toBe(400);
+  });
+  it('pages chats beyond 1000 so assigned chats are not misclassified as unassigned', async () => {
+    const chats = Array.from({ length: 1500 }, (_, i) => ({ chat_id: 'c' + i, assigned_to_user_id: 'u1' }));
+    const messages = [{ chat_id: 'c1400', direction: 'inbound', created_at: '2026-12-18T11:00:00Z' }];
+    const r = await call({}, { messages, chats });
+    expect(r.payload.report.assignment.unassignedWithOpenWait).toBe(0);
+  });
+  it('caps at exactly 20000 rows, keeps the oldest, and flags truncation with coveredUntil', async () => {
+    const messages = Array.from({ length: 20_001 }, (_, i) => ({ chat_id: 'c' + (i % 50), direction: 'inbound', created_at: new Date(t('2026-12-01T00:00:00Z') + i * 1000).toISOString() }));
+    const r = await call({}, { messages });
+    expect(r.payload.truncated).toBe(true);
+    expect(r.payload.coveredUntil).toBe(new Date(t('2026-12-01T00:00:00Z') + 19_999 * 1000).toISOString());
+    const exact = await call({}, { messages: messages.slice(0, 20_000) });
+    expect(exact.payload.truncated).toBe(false);
   });
   it('reports from stored rows, performs no writes, keeps unknowns honest', async () => {
     const messages = [{ chat_id: 'a', direction: 'inbound', created_at: '2026-12-18T10:00:00Z' }, { chat_id: 'a', direction: 'outbound', created_at: '2026-12-18T10:20:00Z' }, { chat_id: 'b', direction: 'inbound', created_at: '2026-12-18T11:00:00Z' }];

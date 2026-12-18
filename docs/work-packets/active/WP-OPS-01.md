@@ -24,6 +24,10 @@ Measure first-response time, response time and assignment delay from stored CRM 
 - Auth: owner/manager verified session, canonical `authenticate()` pattern (anon-client `getUser` then active `user_profiles` role). `src/lib/api-auth.ts` (WP-SEC-01) is not on master; replace the local helper with `authenticateRequest(req,res,MANAGER_ROLES)` after that branch merges. Other `api/crm.ts` routes are ungated on this base until SEC-01 lands; this route does not rely on that.
 - No migration, no UI, no sending, no hosted change.
 
+## Truncation and time-zone rules
+- Messages are read oldest-first up to exactly 20,000 rows. If more exist, the NEWEST rows are dropped (bias toward older data, but every conversation keeps its true opening message). The response sets `truncated: true`, `coveredUntil` (time of the last included row) and a note; narrow `days` to cover recent traffic. Chats are paged fully (1000 per page).
+- Business hours use a fixed UTC offset (`tzOffsetMinutes`, Jamaica -300). There are no DST rules, so this is wrong for DST zones.
+
 ## Known limitations (unknown stays unknown)
 1. No assignment timestamp is stored, so assignment delay and reassignments are unknown; only current unassigned load (open waits on unassigned chats) is reported. A future additive migration (assignment event log) is needed and was not created.
 2. Messages store no sender, so per-responder figures group under `unknown`.
@@ -34,7 +38,7 @@ Measure first-response time, response time and assignment delay from stored CRM 
 
 ## Verification
 ### Development verification (done)
-`tests/ops-response-time.test.ts` (19 tests): pairing, ties, invalid events, night hours, weekend span, SLA states, assignment/reassignment edge cases, handler auth denial (anonymous, rep, non-GET), parameter validation, zero writes. Five mutation checks (wait reset, SLA inversion, zero-delay branch, tie ordering, empty-history guard) each fail the suite. Synthetic data only.
+`tests/ops-response-time.test.ts` (19 tests): pairing, ties, invalid events, night hours, weekend span, SLA states, assignment/reassignment edge cases, handler auth denial (anonymous, rep, non-GET), parameter validation, zero writes. Mutation checks (SLA boundary included; wait reset, SLA inversion, zero-delay branch, tie ordering, empty-history guard) each fail the suite. Synthetic data only.
 
 ### Live operational acceptance (NOT done, owner-gated)
 Requires, after merge and deploy: a manager session calling the endpoint against production data; owner spot-check of 5-10 real chats against the WhatsApp phone to confirm figures; owner decision on staffing hours and SLA target; confirmation that no auto-replies skew results. Until then these figures must not be presented as the SLA KPI.

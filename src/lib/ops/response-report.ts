@@ -58,17 +58,28 @@ export async function handleResponseTimes(req: VercelRequest, res: VercelRespons
   const since = new Date(now - opts.days * 86_400_000).toISOString();
   const events: ConversationEvent[] = [];
   let truncated = false;
+  // Oldest-first so every conversation keeps its true opening message (newest-first would
+  // start waits mid-conversation). The cap therefore drops the NEWEST rows; `truncated`
+  // and `coveredUntil` say so. Reads MAX_ROWS+1 at most, to know whether more exist.
   for (let from = 0; ; from += PAGE) {
+    const size = Math.min(PAGE, MAX_ROWS + 1 - events.length);
     // Ordered read of stored rows only; id tiebreak keeps paging deterministic.
-    const { data, error } = await sb.from('whatsapp_messages').select('chat_id, direction, created_at').gte('created_at', since).order('created_at', { ascending: true }).order('id', { ascending: true }).range(from, from + PAGE - 1);
+    const { data, error } = await sb.from('whatsapp_messages').select('chat_id, direction, created_at').gte('created_at', since).order('created_at', { ascending: true }).order('id', { ascending: true }).range(from, from + size - 1);
     if (error) return res.status(500).json({ success: false, error: 'Could not read stored messages' });
     for (const r of data || []) events.push({ conversationId: r.chat_id, direction: r.direction, at: r.created_at });
-    if (!data || data.length < PAGE) break;
-    if (events.length >= MAX_ROWS) { truncated = true; break; }
+    if (events.length > MAX_ROWS) { events.length = MAX_ROWS; truncated = true; break; }
+    if (!data || data.length < size) break;
   }
-  const { data: chats, error: chatError } = await sb.from('whatsapp_chats').select('chat_id, assigned_to_user_id');
-  if (chatError) return res.status(500).json({ success: false, error: 'Could not read chat assignments' });
-  const assignee = new Map<string, string | null>((chats || []).map((c: any) => [c.chat_id, c.assigned_to_user_id || null]));
+  const coveredUntil = events.length ? String(events[events.length - 1].at) : null;
+  // Page the chat read too: a silent 1000-row cap would misclassify chats as unassigned.
+  const chats: any[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await sb.from('whatsapp_chats').select('chat_id, assigned_to_user_id').order('chat_id', { ascending: true }).range(from, from + PAGE - 1);
+    if (error) return res.status(500).json({ success: false, error: 'Could not read chat assignments' });
+    chats.push(...(data || []));
+    if (!data || data.length < PAGE) break;
+  }
+  const assignee = new Map<string, string | null>(chats.map((c: any) => [c.chat_id, c.assigned_to_user_id || null]));
   const grouped = groupEvents(events);
   const results = [...grouped].map(([id, evs]) => measureConversation(id, evs, { now, hours: opts.hours }));
   // No assignment-timestamp history is stored (whatsapp_chats.updated_at moves on any edit),
@@ -83,7 +94,7 @@ export async function handleResponseTimes(req: VercelRequest, res: VercelRespons
   const report = buildReport(results, { slaTargetMs: opts.slaMs, hasBusinessHours: !!opts.hours, assignments, unassigned });
   return res.status(200).json({
     success: true, generatedAt: new Date(now).toISOString(), windowDays: opts.days, since,
-    source: 'whatsapp_messages + whatsapp_chats', truncated, businessHours: opts.hours, report,
-    notes: ['responder identity is not stored on messages, so per-responder figures group under "unknown"', 'assignment delay is unknown: no assignment timestamps are stored', 'open waits are excluded from response distributions'],
+    source: 'whatsapp_messages + whatsapp_chats', truncated, coveredUntil, businessHours: opts.hours, report,
+    notes: ['responder identity is not stored on messages, so per-responder figures group under "unknown"', 'assignment delay is unknown: no assignment timestamps are stored', 'open waits are excluded from response distributions', 'business hours use a fixed UTC offset (no DST rules)', ...(truncated ? [`truncated at ${MAX_ROWS} rows: newest messages after coveredUntil are not included; narrow days`] : [])],
   });
 }
