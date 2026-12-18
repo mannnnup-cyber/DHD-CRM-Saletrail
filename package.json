@@ -37,6 +37,7 @@
     "tailwind-merge": "3.4.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.10",
     "@tailwindcss/vite": "4.1.17",
     "@types/formidable": "^3.5.1",
     "@types/imap": "^0.8.43",
