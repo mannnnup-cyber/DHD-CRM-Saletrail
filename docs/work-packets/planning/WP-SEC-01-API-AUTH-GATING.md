@@ -28,7 +28,7 @@ Every action of `api/contacts.ts`, `api/crm.ts` and `api/tasks.ts` was anonymous
 ## Not done / open owner questions
 
 - **P0 OPEN: `crm?target=analyze` (analyzeCall, batchAnalyze, getMetrics) left anonymous.** They take `user_id`/`org_id` from the body and write `call_insights` with the service-role client, the shape of a device-facing API. The SPA never calls them and `COMPANION_APP_ROADMAP.md`/INTEGRATIONS only document `api/whatsapp?action=addGSMCall` for the companion, but the companion repo is not available here, so non-use cannot be proven. Needs owner confirmation plus a companion token design (separate packet). Pinned by a test so a change is deliberate.
-- **P0 OPEN: `api/recordings.ts`** out of scope, unchanged.
+- **`api/recordings.ts`**: out of scope here; addressed by WP-SEC-05 (per-device tokens, branch `feat/device-token`, review pending). Still open until that ships and enforcement is on.
 - **Cron fails open:** `crm automation run` only checks `CRON_SECRET` when it is configured (`if (configured && secret !== configured)`). Confirm `CRON_SECRET` is set in production; if not, run is anonymous. Unchanged here by instruction. Also the Settings "Run now" button calls it with no secret (allowlisted in the SPA scan test); with `CRON_SECRET` set it already returns 401. Decide whether to send a session-gated manual-run path.
 - SSRF guard for `scrapeWebsite` (private/metadata address blocking) is a follow-up; only the owner/manager gate was added.
 - `opportunities&action=dismiss` still trusts `dismissedBy` from the body (could be set from the session); follow-up.

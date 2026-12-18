@@ -19,6 +19,10 @@
 
 `api/contacts.ts`, `api/crm.ts`, `api/tasks.ts` now require a verified session and active profile (`src/lib/api-auth.ts`); owner/manager for mergeContacts, migrate, enrichment and automation toggleRule; wildcard CORS removed. STILL OPEN (P0, owner decision): `crm?target=analyze` and `api/recordings.ts` are anonymous pending a companion token design; `crm automation run` fails open if `CRON_SECRET` is unset; `scrapeWebsite` has no private-address SSRF guard beyond the owner/manager gate. Details: `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`.
 
+### WP-SEC-05 companion device tokens — 2026-12-17 (local, server side, review pending)
+
+`api/recordings.ts` is no longer anonymous: `uploadRecording` takes a per-device bearer token (`src/lib/device-auth.ts`, table `device_tokens`, SHA-256 only, optional phone binding, owner-only create/list/revoke); list/transcript need a session; transcribe needs owner/manager. Companion actions in `api/whatsapp.ts` (`addGSMCall`, `addWhatsAppCall`, `getDeviceCommands`, `ackCommand`) use the same tokens. `DEVICE_TOKEN_ENFORCE=true` (default off) rejects tokenless calls; bad or revoked tokens are always 401. STILL OPEN: companion app must ship with the token; `getForwardStatus`, `sendForwardCommand`, `getGSMCalls` remain anonymous. Details: `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
+
 ### Email-first Inbox scoped controls — 2026-10-14
 
 New Inbox access requires a fresh verified JWT and active canonical profile;
