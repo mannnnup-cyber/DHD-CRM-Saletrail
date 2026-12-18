@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { authenticateRequest } from './api-auth';
-import { MAX_ACTIVE_TOKENS, digitsOnly, newDeviceToken } from './device-auth';
+import { authenticateRequest } from './api-auth.js';
+import { MAX_ACTIVE_TOKENS, digitsOnly, newDeviceToken } from './device-auth.js';
 
 // WP-SEC-05: owner-only management of device tokens, routed from api/whatsapp.ts (no new api/*.ts file).
 // The raw token is returned exactly once by create. List never returns hashes. Nothing here logs a token.
