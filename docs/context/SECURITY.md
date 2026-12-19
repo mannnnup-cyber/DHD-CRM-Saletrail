@@ -68,6 +68,14 @@ redeploy).
 - **Webhook security** — WooCommerce webhook signature checks fail open; WhatsApp webhook has no signature check
 - **Git history cleanup** — old secrets in commit `273ea13` message and earlier
 
+## Automation outbox boundary (WP-AUTO-01)
+
+- `automation_outbox` is the future sending boundary. Automations may only ENQUEUE `pending` rows (`automation_enqueue`); no sender exists, nothing is wired to WhatsApp, email or any provider, and no live sends occur.
+- Autonomous AI messaging stays DISABLED and owner-gated. Any future sender must require human approval (`pending` to `approved`), re-check opt-out, human-reply and the kill switch at send time, and be separately Security reviewed and owner authorised.
+- Outbox rows can only be created by `automation_enqueue` and only cancelled by plain UPDATE; `approved`/`sent` are reserved for a future approved sender. Payloads capped at 8 KB and must carry no PII or message bodies. The claim hook fails closed when the claim RPC errors with the flag on.
+- Owner decision before enabling: `subject_id` columns may hold raw contact/phone/chat ids (service_role only); decide retention/purge or a keyed hash.
+- Tables and functions are service_role only (RLS on, no policies, PUBLIC/anon/authenticated revoked). Migration `20261219000100_automation_foundation.sql` is unapplied; the claim hook in `api/crm.ts` is off unless `AUTOMATION_CLAIMS_ENABLED` is exactly `true`.
+
 ## RLS State
 
 - All 38 public tables: RLS enabled
