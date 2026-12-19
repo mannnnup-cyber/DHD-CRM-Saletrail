@@ -2,6 +2,13 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-19 — WP-AUTO-01 automation foundation (branch `feat/automation-foundation`)
+
+- **Migration (unapplied):** `supabase/migrations/20261219000100_automation_foundation.sql` adds `automation_run_claims` (unique per rule+subject+window), `automation_stop_signals` (opt_out, human_reply), `automation_controls` (kill switch), `automation_outbox` (idempotency key unique) and SQL functions `automation_claim_run`, `automation_finish_run`, `automation_enqueue`. RLS on, service_role only.
+- **Library:** `src/lib/automation/` pure state machine plus RPC wrappers. Enqueue only; no sender.
+- **Hook:** `api/crm.ts` `fireTask` claims a run only when `AUTOMATION_CLAIMS_ENABLED === 'true'` (default off); creates tasks only. No new api file.
+- **Tests:** unit with 10 mutation checks; real-Postgres (`FOLLOPS_TEST_PG_URL`, skipped otherwise) at 8 and 16 connections with 6 mutation proofs.
+
 ## 2026-12-10 — Re-link phone for a connected-but-silent WhatsApp session (branch `feat/whatsapp-relink`)
 
 - **Evidence:** Evolution reported `open` and the CRM webhook was healthy (Supabase inserts returned 201), but no `messages.upsert` events arrived for hours (newest stored message stuck on Dec 9). Redeploying Evolution reconnected it but replayed only a few old messages, so the session was stale. The old amber button only re-registered the webhook, and Reconnect just closed because the state was `open`.
