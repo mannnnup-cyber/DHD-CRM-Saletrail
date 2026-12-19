@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { automationClaimsEnabled, claimRun, finishRun, windowKey } from '../src/lib/automation/index.js';
 
 const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
 const _key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -810,6 +811,20 @@ async function fireTask(
   title: string, priority: string, contactId: string | null,
   description?: string, assignedTo?: string | null
 ): Promise<void> {
+  // WP-AUTO-01 hook: flag-gated (AUTOMATION_CLAIMS_ENABLED === 'true', default off). Claims one run per rule+subject+window so
+  // overlapping invocations cannot create duplicate tasks, and honours the kill switch and stop signals. Creates tasks only; no sends.
+  // If the claim call itself errors (e.g. migration not applied) it falls back to the legacy cooldown check already done by callers.
+  let claimId: string | null = null;
+  if (automationClaimsEnabled()) {
+    try {
+      const { data: rule } = await sb.from('automation_rules').select('cooldown_hours').eq('id', ruleId).maybeSingle();
+      const claim = await claimRun(sb, { ruleId, subjectType: entityType, subjectId: entityId, windowKey: windowKey(rule?.cooldown_hours ?? 24, Date.now()), worker: 'cron' });
+      if (claim.outcome !== 'claimed') return;
+      claimId = claim.claimId ?? null;
+    } catch (e) {
+      console.warn('automation claim unavailable, using legacy cooldown only:', (e as Error).message);
+    }
+  }
   const isUrgent = priority === 'critical' || priority === 'high';
   const dueDate = new Date(Date.now() + (isUrgent ? 0 : 86_400_000)).toISOString().split('T')[0];
   const { data: task } = await sb.from('tasks').insert({
@@ -824,6 +839,7 @@ async function fireTask(
   await sb.from('automation_runs').insert({
     rule_id: ruleId, entity_type: entityType, entity_id: entityId, task_id: task?.id ?? null, status: 'completed',
   });
+  if (claimId) await finishRun(sb, claimId, true).catch(() => {});
 }
 
 async function runAutomation(_req: VercelRequest, res: VercelResponse) {
