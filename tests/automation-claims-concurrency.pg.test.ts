@@ -16,17 +16,23 @@ const NEEDLES = {
   enqueueLock: "WHERE id = p_claim FOR UPDATE;\n  IF NOT FOUND THEN RAISE EXCEPTION 'claim not found'; END IF;\n  IF EXISTS",
   outboxIndex: 'CREATE UNIQUE INDEX automation_outbox_idempotency ON public.automation_outbox (idempotency_key);',
   outboxConflict: ' ON CONFLICT (idempotency_key) DO NOTHING RETURNING id INTO v_id;',
+  guardTrigger: 'CREATE TRIGGER automation_outbox_guard BEFORE INSERT OR UPDATE ON public.automation_outbox\n  FOR EACH ROW EXECUTE FUNCTION public.automation_outbox_guard();',
+  payloadCap: "  IF octet_length(COALESCE(p_payload, '{}'::jsonb)::text) > 8192 THEN RAISE EXCEPTION 'payload too large'; END IF;\n",
   killCheck: "  IF EXISTS (SELECT 1 FROM public.automation_controls WHERE kill_switch) THEN\n    RETURN jsonb_build_object('outcome', 'killed');\n  END IF;\n",
 };
 const swap = (sql: string, from: string, to: string) => { if (!sql.includes(from)) throw new Error('mutation needle not found: ' + from.slice(0, 50)); return sql.replace(from, to); };
-export const MUTATIONS: Record<string, string> = {
-  none: MIG,
-  noUnique: swap(MIG, NEEDLES.uniqueIndex, ''),
-  noClaimLock: swap(MIG, NEEDLES.claimLock, 'AND window_key = p_window;'),
-  noEnqueueLock: swap(MIG, NEEDLES.enqueueLock, 'WHERE id = p_claim;\n  IF NOT FOUND THEN RAISE EXCEPTION \'claim not found\'; END IF;\n  IF EXISTS'),
-  noOutboxUnique: swap(swap(MIG, NEEDLES.outboxIndex, ''), NEEDLES.outboxConflict, ' RETURNING id INTO v_id;'),
-  noKillCheck: swap(MIG, NEEDLES.killCheck, ''),
+const MUTATION_DEFS: Record<string, () => string> = {
+  none: () => MIG,
+  noUnique: () => swap(MIG, NEEDLES.uniqueIndex, ''),
+  noClaimLock: () => swap(MIG, NEEDLES.claimLock, 'AND window_key = p_window;'),
+  noEnqueueLock: () => swap(MIG, NEEDLES.enqueueLock, 'WHERE id = p_claim;\n  IF NOT FOUND THEN RAISE EXCEPTION \'claim not found\'; END IF;\n  IF EXISTS'),
+  noOutboxUnique: () => swap(swap(MIG, NEEDLES.outboxIndex, ''), NEEDLES.outboxConflict, ' RETURNING id INTO v_id;'),
+  noKillCheck: () => swap(MIG, NEEDLES.killCheck, ''),
+  noOutboxGuard: () => swap(MIG, NEEDLES.guardTrigger, ''),
+  noPayloadCap: () => swap(MIG, NEEDLES.payloadCap, ''),
 };
+// Built lazily so a stale needle fails only the one mutation test (on its assertion path), never the whole file.
+const mutationSql = (name: string) => MUTATION_DEFS[name]();
 
 const urlFor = (db: string) => { const u = new URL(URL_!); u.pathname = '/' + db; return u.toString(); };
 type Res = { code: number | null; out: string; err: string };
@@ -45,7 +51,7 @@ async function createDb(mutation: string) {
    create table automation_rules(id uuid primary key default gen_random_uuid(), name text, cooldown_hours int default 24);
    alter default privileges in schema public grant all on tables to anon,authenticated,service_role;alter default privileges in schema public grant all on functions to anon,authenticated,service_role;
    insert into automation_rules(id,name) values('${RULE}','r1');`;
-  r = await psql(urlFor(name), [boot, MUTATIONS[mutation]].join('\n')); if (r.code !== 0) throw new Error('setup failed: ' + r.err);
+  r = await psql(urlFor(name), [boot, mutationSql(mutation)].join('\n')); if (r.code !== 0) throw new Error('setup failed: ' + r.err);
   return name;
 }
 const dropDb = (name: string) => psql(urlFor('postgres'), `drop database if exists ${name} with (force)`);
@@ -167,6 +173,30 @@ describe.skipIf(!URL_)('automation claims/outbox under real multi-connection con
     }
   }, 60000);
 
+  const outboxProbe = async (d: string, tag: string) => {
+    const c = await serial(d, claimSql(tag)); const e = await serial(d, enqSql(c.claimId, tag + '-k'));
+    const attempts = await Promise.all([
+      psql(urlFor(d), `set role service_role; insert into automation_outbox(claim_id,rule_id,channel,subject_type,subject_id,idempotency_key) values ('${c.claimId}','${RULE}','task','contact','${tag}','${tag}-direct');`),
+      psql(urlFor(d), `set role service_role; update automation_outbox set status='sent' where id='${e.outboxId}';`),
+      psql(urlFor(d), `set role service_role; update automation_outbox set status='approved' where id='${e.outboxId}';`),
+    ]);
+    return { directInsertOk: attempts[0].code === 0, sentOk: attempts[1].code === 0, approvedOk: attempts[2].code === 0, status: await q(d, `select status from automation_outbox where id='${e.outboxId}'`), rows: Number(await q(d, `select count(*) from automation_outbox where subject_id='${tag}'`)) };
+  };
+  it('(12) service_role cannot insert outbox rows directly nor set sent/approved by plain UPDATE; pending can be cancelled', async () => {
+    expect(await outboxProbe(db, 'c12')).toEqual({ directInsertOk: false, sentOk: false, approvedOk: false, status: 'pending', rows: 1 });
+    const id = await q(db, `select id from automation_outbox where subject_id='c12'`);
+    expect((await psql(urlFor(db), `set role service_role; update automation_outbox set status='cancelled' where id='${id}';`)).code).toBe(0);
+    expect((await psql(urlFor(db), `set role service_role; update automation_outbox set status='pending' where id='${id}';`)).code).not.toBe(0);
+  }, 60000);
+  it('(13) payload cap: 8 KB accepted, over 8 KB rejected with no outbox row', async () => {
+    const mk = (n: number) => `{"k":"${'x'.repeat(n)}"}`;
+    const ok = await serial(db, claimSql('c13a')); const big = await serial(db, claimSql('c13b'));
+    expect((await serial(db, `select public.automation_enqueue('${ok.claimId}','task','${mk(8000)}'::jsonb,'c13a-k');`)).outcome).toBe('enqueued');
+    const r = await psql(urlFor(db), `set role service_role; select public.automation_enqueue('${big.claimId}','task','${mk(8300)}'::jsonb,'c13b-k');`);
+    expect(r.code).not.toBe(0); expect(r.err).toContain('payload too large');
+    expect(await q(db, `select count(*) from automation_outbox where subject_id='c13b'`)).toBe('0');
+  }, 60000);
+
   describe('mutation proofs (scratch copies of the SQL, committed migration untouched)', () => {
     const fresh = async (mut: string) => { const d = await createDb(mut); dbs.push(d); return d; };
     it('control: unmutated copy passes the same scenarios', async () => {
@@ -192,9 +222,21 @@ describe.skipIf(!URL_)('automation claims/outbox under real multi-connection con
       const m = await sameKeyEnqueues(await fresh('noOutboxUnique'), 8, 'm'); console.log('noOutboxUnique', JSON.stringify(m));
       expect(m.outbox > 1 || m.enqueued > 1).toBe(true);
     }, 120000);
-    it('removing the kill-switch check in claim is detected', async () => {
-      const d = await fresh('noKillCheck'); await q(d, 'update automation_controls set kill_switch = true');
-      const r = await serial(d, claimSql('m')); console.log('noKillCheck', r.outcome); expect(r.outcome).not.toBe('killed');
+    it('removing the kill-switch check in claim is detected on the assertion (control refuses, mutant claims)', async () => {
+      const kill = async (d: string) => { await q(d, 'update automation_controls set kill_switch = true'); const res = await concurrently(d, Array.from({ length: 8 }, () => claimSql('m'))); return { tally: tally(res), rows: Number(await q(d, `select count(*) from automation_run_claims`)) }; };
+      expect(await kill(await fresh('none'))).toEqual({ tally: { killed: 8 }, rows: 0 });
+      const m = await kill(await fresh('noKillCheck')); console.log('noKillCheck', JSON.stringify(m));
+      expect(m.tally.killed ?? 0).toBeLessThan(8); expect(m.rows).toBeGreaterThan(0);
+    }, 120000);
+    it('removing the outbox write guard trigger is detected (direct insert and sent/approved updates succeed)', async () => {
+      const ctl = await outboxProbe(await fresh('none'), 'm'); expect(ctl).toMatchObject({ directInsertOk: false, sentOk: false, approvedOk: false });
+      const m = await outboxProbe(await fresh('noOutboxGuard'), 'm'); console.log('noOutboxGuard', JSON.stringify(m));
+      expect(m.directInsertOk || m.sentOk || m.approvedOk).toBe(true);
+    }, 120000);
+    it('removing the payload cap is detected (oversize payload enqueued)', async () => {
+      const big = `{"k":"${'x'.repeat(9000)}"}`;
+      const tryBig = async (d: string) => { const c = await serial(d, claimSql('m')); return (await psql(urlFor(d), `set role service_role; select public.automation_enqueue('${c.claimId}','task','${big}'::jsonb,'m-k');`)).code === 0; };
+      expect(await tryBig(await fresh('none'))).toBe(false); expect(await tryBig(await fresh('noPayloadCap'))).toBe(true);
     }, 120000);
   });
 });

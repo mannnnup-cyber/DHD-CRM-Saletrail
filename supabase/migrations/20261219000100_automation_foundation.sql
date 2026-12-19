@@ -1,6 +1,8 @@
 -- WP-AUTO-01 automation foundation. ADDITIVE, NOT APPLIED. Nothing here sends anything.
 -- Durable run claims (one per rule + subject + window), stop conditions, a kill switch and a
 -- transactional outbox. An automation may only ENQUEUE into the outbox; no sender exists.
+-- PRIVACY/OWNER DECISION before enabling: automation_run_claims.subject_id may hold raw contact ids (and, for chat subjects, phone/chat ids).
+-- Kept raw so uniqueness and stop-signal matching work unchanged; the tables are service_role only. Retention must be decided by the owner.
 -- Depends on public.automation_rules (supabase/automation-schema.sql). RLS on, no policies, service_role only.
 BEGIN;
 
@@ -143,12 +145,34 @@ BEGIN
     RETURN jsonb_build_object('outcome', 'stopped', 'reason', v_reason);
   END IF;
   IF c.status <> 'claimed' THEN RETURN jsonb_build_object('outcome', 'not_claimed', 'status', c.status); END IF;
+  -- Payloads are references/metadata only: no PII, no message bodies. Hard cap 8 KB.
+  IF octet_length(COALESCE(p_payload, '{}'::jsonb)::text) > 8192 THEN RAISE EXCEPTION 'payload too large'; END IF;
+  PERFORM set_config('automation.enqueue', '1', true);
   INSERT INTO public.automation_outbox (claim_id, rule_id, channel, subject_type, subject_id, payload, idempotency_key)
     VALUES (c.id, c.rule_id, p_channel, c.subject_type, c.subject_id, COALESCE(p_payload, '{}'::jsonb), p_idempotency_key)
     ON CONFLICT (idempotency_key) DO NOTHING RETURNING id INTO v_id;
   UPDATE public.automation_run_claims SET status = 'completed', lease_expires_at = NULL, updated_at = now() WHERE id = c.id;
   RETURN jsonb_build_object('outcome', CASE WHEN v_id IS NULL THEN 'duplicate' ELSE 'enqueued' END, 'outboxId', v_id);
 END $$;
+
+-- Outbox write guard: rows can only be CREATED (as 'pending') by automation_enqueue, and plain UPDATE may only cancel a
+-- pending row. 'approved' and 'sent' are reserved for a future approved-sender role/WP and cannot be set by service_role here.
+CREATE FUNCTION public.automation_outbox_guard() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF COALESCE(current_setting('automation.enqueue', true), '') <> '1' OR NEW.status <> 'pending' THEN
+      RAISE EXCEPTION 'outbox rows are created only by automation_enqueue';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF OLD.status = 'pending' AND NEW.status = 'cancelled' AND NEW.claim_id = OLD.claim_id AND NEW.channel = OLD.channel
+     AND NEW.payload = OLD.payload AND NEW.idempotency_key = OLD.idempotency_key THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'outbox rows may only be cancelled while pending; approval and sending are reserved';
+END $$;
+CREATE TRIGGER automation_outbox_guard BEFORE INSERT OR UPDATE ON public.automation_outbox
+  FOR EACH ROW EXECUTE FUNCTION public.automation_outbox_guard();
 
 REVOKE ALL ON FUNCTION public.automation_claim_run(uuid, text, text, text, text, int, int), public.automation_finish_run(uuid, boolean, text), public.automation_enqueue(uuid, text, jsonb, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.automation_claim_run(uuid, text, text, text, text, int, int), public.automation_finish_run(uuid, boolean, text), public.automation_enqueue(uuid, text, jsonb, text) TO service_role;

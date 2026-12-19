@@ -20,7 +20,15 @@ Make follow-up automation safe and auditable: durable run claims, duplicate prev
   - Functions `automation_claim_run` (outcomes claimed, duplicate, busy, stopped, exhausted, killed), `automation_finish_run`, `automation_enqueue`. Row lock (`FOR UPDATE`) makes lease reclaim single-winner.
   - RLS enabled, no policies, PUBLIC/anon/authenticated revoked, service_role only. No RLS was changed on existing tables.
 - `src/lib/automation/` (`state.ts` pure machine, `client.ts` RPC wrappers, `index.ts`). No network or sender code.
-- Hook: `api/crm.ts` `fireTask` claims a run when `AUTOMATION_CLAIMS_ENABLED === 'true'` (default off). Existing cooldown check still runs first. If the claim call errors (migration not applied) it logs and falls back to legacy behaviour. No new `api/*.ts` file.
+- Hook: `api/crm.ts` `fireTask` claims a run when `AUTOMATION_CLAIMS_ENABLED === 'true'` (default off). Existing cooldown check still runs first. The guard is `guardAutomationRun` (src/lib/automation/hook.ts). If the claim RPC errors while the flag is on it FAILS CLOSED: the task is skipped and a count-only error is logged (no ids or error text), so the kill switch is always honoured. Flag off: no RPC, behaviour unchanged. No new `api/*.ts` file.
+
+## Review fixes (PR #52 security/QA)
+
+- Fail-closed hook (above), unit tested including flag-off no-RPC.
+- Outbox write guard trigger `automation_outbox_guard`: rows can only be created (as `pending`) via `automation_enqueue`; plain UPDATE may only cancel a pending row. `approved` and `sent` cannot be set by service_role in this WP (reserved for a future approved-sender role). Residual: a service_role session could set the `automation.enqueue` setting itself; the real boundary is that only server code holds service_role.
+- `automation_enqueue` caps payload at 8 KB. Payloads must hold references/metadata only: no PII, no message bodies.
+- Privacy decision: `automation_run_claims.subject_id` and stop-signal `subject_id` may hold raw contact ids (phone/chat ids for chat subjects). Least invasive choice taken: keep them raw so uniqueness and stop matching are unchanged; tables are service_role only. OWNER DECISION before enabling the flag: retention period/purge for claim and outbox rows, or switch to a keyed hash (HMAC with a server secret) at the caller.
+- Kill-switch mutation now fails on its assertion (control refuses 8/8 with zero rows; mutant claims). Mutations are built lazily so a stale needle fails only its own test. Added mutations: outbox guard, payload cap.
 
 ## Tests
 

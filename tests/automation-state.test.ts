@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import * as real from '../src/lib/automation/state';
 import { claimRun, enqueueOutbox, finishRun } from '../src/lib/automation/client';
+import { guardAutomationRun } from '../src/lib/automation/hook';
 
 const NOW = 1_000_000;
 const OPTS = { leaseMs: 300_000, maxAttempts: 3 };
@@ -95,6 +96,35 @@ describe('rpc client', () => {
   });
 });
 
+describe('hook guard (fireTask)', () => {
+  const sbFor = (rpc: (fn: string, a: any) => Promise<any>) => ({ rpc, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { cooldown_hours: 12 } }) }) }) }) });
+  const P = { ruleId: 'r', subjectType: 'contact', subjectId: 'c', windowKey: (h: number) => 'w' + h };
+  it('flag off: no RPC at all and proceeds', async () => {
+    let calls = 0; const sb = sbFor(async () => { calls++; return { data: null, error: null }; });
+    for (const env of [{}, { AUTOMATION_CLAIMS_ENABLED: '1' }, { AUTOMATION_CLAIMS_ENABLED: 'false' }]) expect(await guardAutomationRun(sb, P, env)).toEqual({ proceed: true, claimId: null });
+    expect(calls).toBe(0);
+  });
+  it('flag on: claimed proceeds with the claim id and the rule cooldown window', async () => {
+    let args: any; const sb = sbFor(async (_f, a) => { args = a; return { data: { outcome: 'claimed', claimId: 'k' }, error: null }; });
+    expect(await guardAutomationRun(sb, P, { AUTOMATION_CLAIMS_ENABLED: 'true' })).toEqual({ proceed: true, claimId: 'k' });
+    expect(args.p_window).toBe('w12');
+  });
+  it('flag on: killed, stopped, busy, duplicate, exhausted all skip', async () => {
+    for (const outcome of ['killed', 'stopped', 'busy', 'duplicate', 'exhausted']) {
+      const sb = sbFor(async () => ({ data: { outcome }, error: null }));
+      expect((await guardAutomationRun(sb, P, { AUTOMATION_CLAIMS_ENABLED: 'true' })).proceed).toBe(false);
+    }
+  });
+  it('flag on: RPC error or throw FAILS CLOSED with a count-only log (no ids, no error text)', async () => {
+    const logs: string[] = [];
+    for (const rpc of [async () => ({ data: null, error: { message: 'secret-detail c' } }), async () => { throw new Error('secret-detail c'); }]) {
+      const r = await guardAutomationRun(sbFor(rpc as any), P, { AUTOMATION_CLAIMS_ENABLED: 'true' }, m => logs.push(m));
+      expect(r).toEqual({ proceed: false, claimId: null, error: true });
+    }
+    expect(logs).toHaveLength(2); for (const l of logs) expect(l).not.toMatch(/secret-detail|contact|\bc\b/);
+  });
+});
+
 describe('boundaries (static)', () => {
   const lib = ['state.ts', 'client.ts', 'index.ts'].map(f => readFileSync('src/lib/automation/' + f, 'utf8')).join('\n');
   it('library has no network or sender code and nothing sets sent/approved', () => {
@@ -102,11 +132,14 @@ describe('boundaries (static)', () => {
   });
   it('hook is flag gated and the claim migration keeps the unique index, RLS and service_role-only grants', () => {
     const crm = readFileSync('api/crm.ts', 'utf8');
-    expect(crm).toMatch(/if \(automationClaimsEnabled\(\)\)/);
+    expect(crm).toMatch(/guardAutomationRun\(sb,/);
+    expect(crm).toMatch(/if \(!guard\.proceed\) return;/);
     const mig = readFileSync('supabase/migrations/20261219000100_automation_foundation.sql', 'utf8');
     expect(mig).toMatch(/CREATE UNIQUE INDEX automation_run_claims_unique ON public.automation_run_claims \(rule_id, subject_type, subject_id, window_key\)/);
     expect(mig.match(/ENABLE ROW LEVEL SECURITY/g)!.length).toBe(4);
     expect(mig).not.toMatch(/GRANT[^;]*\bTO\b[^;]*\b(anon|authenticated|PUBLIC)\b/i);
+    expect(mig).toMatch(/octet_length\(.*> 8192/);
+    expect(mig).toMatch(/CREATE TRIGGER automation_outbox_guard BEFORE INSERT OR UPDATE/);
     expect(mig).not.toMatch(/USING\s*\(\s*true\s*\)/i);
   });
 });
