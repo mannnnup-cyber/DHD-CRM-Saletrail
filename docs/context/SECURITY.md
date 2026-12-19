@@ -65,7 +65,7 @@ redeploy).
 - **Step 16 — Git history rewrite** (LAST; 273ea13 message contains Evolution key; force-push + re-clone; old service_role key invalidation MUST precede or accompany)
 - **Stage 2 — Full API auth redesign, `app_settings` migration, staging** (encrypted secret storage decision needed)
 - **evolution_user DB role** — role exists with publicly-known password (was in `docker-compose.yml`); disable when authorized
-- **Webhook security** — WooCommerce webhook signature checks fail open; WhatsApp webhook has no signature check
+- **Webhook security** — WooCommerce webhook signature checks fail open; WhatsApp webhook has no signature check (WP-WA-01 adds a flag-gated status write from this unauthenticated endpoint: monotonic and match-by-id only, off by default; signature verification must land before enabling in production)
 - **Git history cleanup** — old secrets in commit `273ea13` message and earlier
 
 ## RLS State
