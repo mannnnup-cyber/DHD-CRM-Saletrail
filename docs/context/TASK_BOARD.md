@@ -1,5 +1,9 @@
 # Task Board — FollOps
 
+## WP-WA-01 delivery/read receipts — 2026-12-18
+
+IMPLEMENTED on `feat/wa-receipts` (gated by `WA_RECEIPTS_ENABLED`, off by default; migration `20261218000000_whatsapp_delivery_status.sql` NOT applied). Payload shape verified from Evolution source only; live 2.3.7 unobserved (needs owner-approved controlled test message). Pending: apply migration (owner), webhook authentication decision, wire `delivery_status` into the `messages` read action and UI. See `docs/work-packets/active/WP-WA-01.md`.
+
 ## WooCommerce webhook/auth repair — 2026-12-06
 
 Review: strict non-writing WooCommerce setup ping, raw HMAC, fresh owner/manager API access and authenticated UI implemented locally. Full642 tests, TypeScript and build PASS; independent review tracked in `docs/WOOCOMMERCE-WEBHOOK-AUTH-REPAIR.md`. Not pushed or deployed. Hosting Cloudflare403 remains externally blocked; real order sync requires automation/backfill approval. No hosted data or settings changed.
