@@ -1,5 +1,9 @@
 # Task Board — FollOps
 
+## Marketing attribution reporting — 2026-12-19
+
+IMPLEMENTED / LOCALLY VALIDATED (development verification only): WP-SOCIAL-04 reporting slice on `feat/marketing-attribution`; read-only, no migration, no UI. Live acceptance NOT done: needs studio tables migrated, real `social_attributions` evidence and owner confirmation of WooCommerce payment/refund linkage. See `docs/work-packets/planning/WP-SOCIAL-04-ATTRIBUTION-REPORTING.md`.
+
 ## WooCommerce webhook/auth repair — 2026-12-06
 
 Review: strict non-writing WooCommerce setup ping, raw HMAC, fresh owner/manager API access and authenticated UI implemented locally. Full642 tests, TypeScript and build PASS; independent review tracked in `docs/WOOCOMMERCE-WEBHOOK-AUTH-REPAIR.md`. Not pushed or deployed. Hosting Cloudflare403 remains externally blocked; real order sync requires automation/backfill approval. No hosted data or settings changed.
