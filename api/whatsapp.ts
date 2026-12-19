@@ -6,6 +6,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import {isWhatsAppSettingsAction,settingsOwner,whatsappSettingsMethods,settingsFailure} from '../src/lib/settings/server.js';
 import {projectSetting,providerOrigin,SETTINGS_MASK} from '../src/lib/settings/projection.js';
+import { parseReceiptEvents, applyReceipts } from '../src/lib/whatsapp/receipts.js';
 import { handleWhatsAppInbox } from '../src/lib/whatsapp/inbox-server.js';
 import { safeInstanceName, normalizePairingNumber, readConnectionState, readConnectPayload } from '../src/lib/whatsapp/reconnect-server.js';
 
@@ -195,6 +196,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const EVOLUTION_API_URL = await getSetting('EVOLUTION_API_URL', process.env.EVOLUTION_API_URL || '');
   // eslint-disable-next-line @typescript-eslint/no-shadow
   const EVOLUTION_API_KEY = process.env.EVOLUTION_API_KEY || await getSetting('EVOLUTION_API_KEY', '');
+
+  // WP-WA-01: delivery/read receipts (off unless WA_RECEIPTS_ENABLED=1 and the migration is applied).
+  if (process.env.WA_RECEIPTS_ENABLED === '1' && req.method === 'POST' && !req.query.action && supabase !== null) {
+    const receipts = parseReceiptEvents(req.body);
+    if (receipts) { await applyReceipts(supabase, receipts); return res.status(200).json({ success: true }); }
+  }
 
   // Handle webhook POST from WhatsApp providers (Green API or Evolution API)
   if (req.method === 'POST' && !req.query.action) {
