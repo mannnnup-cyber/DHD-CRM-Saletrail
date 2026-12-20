@@ -121,3 +121,21 @@ it('rejects malformed requests as a whole and bounds item counts',async()=>{
  await expect(importPack([])).rejects.toThrow('import_invalid');await expect(importPack(Array.from({length:51},(_,i)=>item(i,'facebook')))).rejects.toThrow('import_invalid');
  await expect(importPack(twelve(),{pack:'bad pack!'})).rejects.toThrow('import_invalid');
 });
+it('WP-SOCIAL-02b: attaching media is a new revision; approval needs media and is invalidated by a later attach',async()=>{
+ // Guards: (a) approval-requires-media trigger permits approval once media is attached, (b) a later attach returns the post to draft with a new revision so the earlier approval cannot authorize it.
+ const first=await importPack(twelve(),{pack:fresh()}),target=first.results[0];
+ const mk=async(n:number)=>(await query("insert into social_media(workspace_id,provider_id,sha256,filename,mime,bytes,width,height,alt) values($1,$2,$3,'a.png','image/png',1000,10,10,'alt') returning id,provider_id,sha256",[workspace,uuid(),sha(9000+n+Date.now()%100000)]))[0];
+ const m1=await mk(1),m2=await mk(2);
+ const post=async()=>(await query('select * from social_posts where id=$1',[target.draftId]))[0];
+ const base=await post();const saveWith=(version:number,mediaId:string)=>command(manager,'save',{id:target.draftId,version,caption:base.snapshot.caption,firstComment:'',accounts:base.snapshot.accounts,mediaIds:[mediaId],scheduledAt:null});
+ await expect(command(owner,'approve',{id:target.draftId,version:1})).rejects.toThrow('media_required');
+ const attached=await saveWith(1,m1.id);expect(attached).toMatchObject({version:2,state:'draft'});expect(attached.snapshot.media[0]).toMatchObject({id:m1.id,providerId:m1.provider_id,sha256:m1.sha256});
+ expect((await command(owner,'approve',{id:target.draftId,version:2})).state).toBe('approved');
+ const revisionsBefore=await query('select 1 from social_revisions where post_id=$1',[target.draftId]);
+ const replaced=await saveWith(2,m2.id);
+ expect(replaced).toMatchObject({version:3,state:'draft'});expect((await post()).state).toBe('draft');
+ expect(await query('select 1 from social_revisions where post_id=$1',[target.draftId])).toHaveLength(revisionsBefore.length+1);
+ expect(await query('select 1 from social_approvals where post_id=$1 and version=3',[target.draftId])).toHaveLength(0);
+ await expect(command(owner,'approve',{id:target.draftId,version:2})).rejects.toThrow('revision_conflict');
+ expect((await post()).state).not.toBe('approved');
+});
