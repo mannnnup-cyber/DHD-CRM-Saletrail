@@ -14,6 +14,8 @@ Faster, consistent replies that a human reviews and sends. Deterministic guided 
 ## Hardening (security review round 1)
 See CHANGELOG 2026-12-20 hardening. Reps cannot supply snippets, so until a server-side snippet store exists reps get hand-offs; managers/owners create drafts. Approve/reject are owner/manager only. Unauthenticated and flag-off both return 404 {error:'Not found.'}.
 
+Owner data-policy decision must accept that name redaction is best-effort (pattern plus server-derived known names), not guaranteed.
+
 ## Not delivered / owner-gated
 No model provider wired (client is null; create returns hand-off). No UI. No send integration: the existing staff send path should call `isSendable` before sending a draft (follow-up). Provider, data policy, cost cap, snippet store and migration apply need owner approval.
 

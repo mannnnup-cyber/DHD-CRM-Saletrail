@@ -95,7 +95,7 @@ describe('approval', () => {
 
 function memStore(): DraftStore & { rows: any[] } {
   const rows: any[] = [];
-  return { rows, async insert(r) { rows.push({ ...r }); }, async get(id) { const r = rows.find((x) => x.id === id); return r ? { ...r } : null; }, async update(r, rev) { const i = rows.findIndex((x) => x.id === r.id); if (rows[i].revision !== rev) return false; rows[i] = { ...rows[i], ...r }; return true; }, async list() { return rows.map((r) => ({ ...r })); }, async knownNames() { return ['Jane Doe']; } };
+  return { rows, async insert(r) { rows.push({ ...r }); }, async get(id) { const r = rows.find((x) => x.id === id); return r ? { ...r } : null; }, async update(r, rev) { const i = rows.findIndex((x) => x.id === r.id); if (rows[i].revision !== rev) return false; rows[i] = { ...rows[i], ...r }; return true; }, async list(_ref, by) { return rows.filter((r) => !by || r.created_by === by).map((r) => ({ ...r })); }, async knownNames() { return ['Jane Doe']; } };
 }
 function call(deps: Deps, action: string, body: any, headers: any = { authorization: 'Bearer t' }, method = 'POST') {
   return new Promise<{ status: number; json: any }>((resolve) => {
@@ -213,5 +213,26 @@ describe('guided flow quantity', () => {
   it('rejects quantity 0 and stays on the step', () => {
     let r = startRun(quoteIntakeFlow); r = advance(quoteIntakeFlow, r, { id: 'a', text: 'Mugs' }).run;
     const z = advance(quoteIntakeFlow, r, { id: 'b', text: '0' }); expect(z.accepted).toBe(false); expect(z.run.stepId).toBe('quantity'); expect(z.run.data.quantity).toBeUndefined();
+  });
+});
+
+describe('format-character and handle evasions', () => {
+  const zw = '\u200b', zwj = '\u200d', bom = '\ufeff', shy = '\u00ad';
+  it('strips zero-width chars inside digits and a split 16-digit card', () => {
+    const phone = ['8', '7', '6', '5', '5', '5', '0', '1', '2', '3'].join(zw);
+    expect(redact(`call ${phone}`)).not.toMatch(/\d{3}/);
+    const card = '4111' + zwj + '1111' + bom + '1111' + shy + '1111';
+    const out = redact(`card ${card}`); expect(out).not.toContain('4111'); expect(out).toContain('[CARD]');
+    expect(containsResidualPii(phone)).toBe(true); expect(containsResidualPii(`jane${zw}@${zw}example.com`)).toBe(true);
+  });
+  it.each([['im john smith', 'john'], ['mi name Kevin Brown', 'Kevin'], ['ping @jane_doe', 'jane_doe']])('removes %s', (i, l) => { const o = redact(i); expect(o).not.toContain(l); expect(containsResidualPii(o)).toBe(false); });
+  it('tripwire flags handles', () => expect(containsResidualPii('ping @bob')).toBe(true));
+  it('list filters reps by owner before limit', async () => {
+    const st = memStore(); st.rows.push({ id: 'a', conversation_ref: 'c', created_by: 'm', revision: 1 } as any, { id: 'b', conversation_ref: 'c', created_by: 'r1', revision: 1 } as any);
+    const spy = vi.spyOn(st, 'list');
+    await call({ authenticate: async () => ({ id: 'r1', role: 'rep' }), store: st, model: null, env: ON }, 'aiDraftList', { conversationRef: 'c' });
+    expect(spy).toHaveBeenCalledWith('c', 'r1');
+    await call({ authenticate: async () => ({ id: 'm', role: 'manager' }), store: st, model: null, env: ON }, 'aiDraftList', { conversationRef: 'c' });
+    expect(spy).toHaveBeenLastCalledWith('c', null);
   });
 });

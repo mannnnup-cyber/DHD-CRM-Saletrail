@@ -16,7 +16,7 @@ export interface DraftStore {
   insert(row: DraftRecord): Promise<void>;
   get(id: string): Promise<DraftRecord | null>;
   update(row: DraftRecord, expectedRevision: number): Promise<boolean>;
-  list(conversationRef: string): Promise<DraftRecord[]>;
+  list(conversationRef: string, createdBy: string | null): Promise<DraftRecord[]>;
   knownNames(contactId: string | null, callerId: string): Promise<string[]>;
 }
 export interface Deps { authenticate: (req: VercelRequest) => Promise<Caller | null>; store: DraftStore | null; model: ModelClient | null; env?: Record<string, string | undefined> }
@@ -52,7 +52,7 @@ export function supabaseStore(): DraftStore | null {
     async get(id) { const { data, error } = await t().select('*').eq('id', id).maybeSingle(); ok(error); return (data as DraftRecord) || null; },
     // Optimistic concurrency: only the row at the revision the caller read may be updated.
     async update(r, expectedRevision) { const { id, created_by, ...rest } = r as any; const { data, error } = await t().update(rest).eq('id', id).eq('revision', expectedRevision).select('id'); ok(error); return Array.isArray(data) && data.length === 1; },
-    async list(ref) { const { data, error } = await t().select('*').eq('conversation_ref', ref).order('created_at', { ascending: false }).limit(20); ok(error); return (data as DraftRecord[]) || []; },
+    async list(ref, createdBy) { let q = t().select('*').eq('conversation_ref', ref); if (createdBy) q = q.eq('created_by', createdBy); const { data, error } = await q.order('created_at', { ascending: false }).limit(20); ok(error); return (data as DraftRecord[]) || []; },
     async knownNames(contactId, callerId) {
       const names: string[] = [];
       if (contactId && /^[0-9a-f-]{36}$/i.test(contactId)) { const { data } = await db.from('contacts').select('name').eq('id', contactId).maybeSingle(); if (data?.name) names.push(String(data.name)); }
@@ -100,7 +100,7 @@ export async function handleAiDrafts(req: VercelRequest, res: VercelResponse, de
       await store.insert(draft);
       return res.json({ success: true, draft });
     }
-    if (action === 'aiDraftList') return res.json({ success: true, drafts: (await store.list(str(b.conversationRef, 200))).filter(mine) });
+    if (action === 'aiDraftList') return res.json({ success: true, drafts: (await store.list(str(b.conversationRef, 200), privileged ? null : caller!.id)).filter(mine) });
     const d = await store.get(str(b.id, 64));
     if (!d || !mine(d)) fail(404, 'Draft not found.');
     const conflict = () => fail(409, 'Draft changed. Refresh and review the latest text.');

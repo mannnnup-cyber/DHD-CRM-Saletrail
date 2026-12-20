@@ -8,7 +8,8 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Non-ASCII decimal digit blocks (NFKC already folds fullwidth forms).
 const DIGIT_ZEROS = [0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xed0, 0xf20, 0x1040, 0x17e0, 0x1810];
 export function normalizeText(input: string): string {
-  const t = String(input ?? '').normalize('NFKC');
+  // Strip format characters (zero-width, BOM, soft hyphen, bidi marks) that split tokens.
+  const t = String(input ?? '').normalize('NFKC').replace(/\p{Cf}/gu, '');
   return t.replace(/\p{Nd}/gu, (c) => {
     const cp = c.codePointAt(0)!;
     const z = DIGIT_ZEROS.find((b) => cp >= b && cp < b + 10);
@@ -48,8 +49,10 @@ export function redact(input: string, opts: RedactOptions = {}): string {
   t = t.replace(/\bp\.?o\.?\s*box\s*\d+\b/gi, '[ADDRESS]');
   t = t.replace(/\b(?:postal|zip)\s*(?:code)?\s*[:#]?\s*[A-Za-z0-9 -]{3,9}\b/gi, '[ADDRESS]');
   // Names: introductions (case-insensitive) and greetings
-  t = t.replace(/\b(my name is|call me|i am|i'm|this is|name:)\s+([\p{L}'-]+)(?:\s+[\p{L}'-]+)?/giu, (m, k, w) => (/^(i am|i'm|this is)$/i.test(k) && NOT_NAMES.has(String(w).toLowerCase()) ? m : `${k} [NAME]`));
+  t = t.replace(/\b(my name is|mi name is|mi name|my name|call me|i am|i'm|im|this is|name:)\s+([\p{L}'-]+)(?:\s+[\p{L}'-]+)?/giu, (m, k, w) => (/^(i am|i'm|im|this is)$/i.test(k) && NOT_NAMES.has(String(w).toLowerCase()) ? m : `${k} [NAME]`));
   t = t.replace(/\b(hi|hello|hey|dear|thanks|thank you|regards|cheers),?\s+([\p{L}'-]+)(?:\s+[\p{L}'-]+)?/giu, (m, k, w) => (GREETING_SKIP.has(String(w).toLowerCase()) || !/^\p{Lu}/u.test(String(w)) ? m : `${k} [NAME]`));
+  // Social handles
+  t = t.replace(/(^|[\s(])@[\w.]{2,}/g, '$1[HANDLE]');
   // Known names (contact / staff) wherever they appear
   for (const n of opts.knownNames ?? []) {
     for (const part of normalizeText(String(n)).split(/\s+/).filter((p) => p.length >= 2)) {
@@ -71,6 +74,7 @@ export function containsResidualPii(text: string): boolean {
     || /\bhttps?:\/\/|\bwww\./i.test(t)
     || /\b[a-z0-9-]+\.(?:com|net|org|co|io|jm|me|ly|biz|info)\b/i.test(t)
     || /\b(?:lot|unit|apt|apartment|suite|flat|house)\s*#?\s*\d/i.test(t)
-    || /\b(my name is|call me)\s+(?!\[NAME\])\p{L}/iu.test(t)
+    || /\b(my name is|mi name is|mi name|call me)\s+(?!\[NAME\])\p{L}/iu.test(t)
+    || /(^|[\s(])@\w/.test(t)
     || new RegExp(`\\b${TOWNS}\\b`, 'i').test(t);
 }

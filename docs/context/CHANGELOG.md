@@ -2,6 +2,12 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-20 — AI drafts hardening round 2
+
+- Strip all Unicode Cf characters before matching (also in the tripwire); rep list filtered by creator in the query before limit 20; im/mi-name intros and @handles redacted. Tests and mutation checks added.
+
+---
+
 ## 2026-12-20 — AI drafts security hardening (same branch)
 
 - Redaction: NFKC plus non-ASCII digit folding, spelled emails, case-insensitive name intros, suffix-less addresses (Lot/Unit/Apt/#, Jamaican parishes/towns), scheme-less links, spelled digit runs; wider residual-PII tripwire fails closed to hand-off. Snippets are redacted and capped (50 x 1000 chars) before the model.
