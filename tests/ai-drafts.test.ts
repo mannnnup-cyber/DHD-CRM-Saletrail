@@ -95,7 +95,7 @@ describe('approval', () => {
 
 function memStore(): DraftStore & { rows: any[] } {
   const rows: any[] = [];
-  return { rows, async insert(r) { rows.push({ ...r }); }, async get(id) { return rows.find((r) => r.id === id) || null; }, async update(r) { const i = rows.findIndex((x) => x.id === r.id); rows[i] = { ...rows[i], ...r }; }, async list() { return rows; } };
+  return { rows, async insert(r) { rows.push({ ...r }); }, async get(id) { const r = rows.find((x) => x.id === id); return r ? { ...r } : null; }, async update(r, rev) { const i = rows.findIndex((x) => x.id === r.id); if (rows[i].revision !== rev) return false; rows[i] = { ...rows[i], ...r }; return true; }, async list() { return rows.map((r) => ({ ...r })); }, async knownNames() { return ['Jane Doe']; } };
 }
 function call(deps: Deps, action: string, body: any, headers: any = { authorization: 'Bearer t' }, method = 'POST') {
   return new Promise<{ status: number; json: any }>((resolve) => {
@@ -105,14 +105,15 @@ function call(deps: Deps, action: string, body: any, headers: any = { authorizat
 }
 describe('endpoint', () => {
   const body = { conversationRef: 'c1', messages: [{ from: 'customer', text: 'What are your business hours?' }], snippets };
-  const mk = (over: Partial<Deps> = {}): Deps => ({ authenticate: async () => ({ id: 'u1', role: 'rep' }), store: memStore(), model: fake('We are open Monday to Friday.'), env: ON, ...over });
+  const mk = (over: Partial<Deps> = {}): Deps => ({ authenticate: async () => ({ id: 'u1', role: 'owner' }), store: memStore(), model: fake('We are open Monday to Friday.'), env: ON, ...over });
   it('is 404 and touches nothing when flag off', async () => {
     const auth = vi.fn(); const m = fake('x');
     const r = await call(mk({ env: {}, authenticate: auth as any, model: m }), 'aiDraftCreate', body);
     expect(r.status).toBe(404); expect(auth).not.toHaveBeenCalled(); expect(m.complete).not.toHaveBeenCalled();
   });
   it('requires authentication and an allowed role', async () => {
-    expect((await call(mk({ authenticate: async () => null }), 'aiDraftCreate', body)).status).toBe(401);
+    const off = await call(mk({ env: {} }), 'aiDraftCreate', body); const unauth = await call(mk({ authenticate: async () => null }), 'aiDraftCreate', body);
+    expect(unauth.status).toBe(404); expect(unauth).toEqual(off);
     expect((await call(mk({ authenticate: async () => ({ id: 'u', role: 'viewer' }) }), 'aiDraftCreate', body)).status).toBe(403);
     expect((await call(mk(), 'aiDraftCreate', body, {}, 'GET')).status).toBe(405);
   });
@@ -149,4 +150,68 @@ describe('guided flow', () => {
     const bad = advance(quoteIntakeFlow, r, { id: 'b', text: 'lots' }); expect(bad.accepted).toBe(false); expect(bad.run.stepId).toBe('quantity');
   });
   it('makes no price/stock/lead-time promises', () => { for (const s of Object.values(quoteIntakeFlow.steps)) expect(s.prompt).not.toMatch(/\$|price of|in stock|days|guarantee/i); });
+});
+
+describe('redaction evasions', () => {
+  const evade: [string, string][] = [
+    ['call ٨٧٦٥٥٥٠١٢٣ today', '٨٧٦'], ['call ８７６５５５０１２３ today', '８７６'], ['call ٨٧٦٥٥٥٠١٢٣', '0123'],
+    ['write jane at example dot com', 'jane at example'], ['jane [at] example [dot] com', 'example'],
+    ['MY NAME IS jane doe', 'jane'], ['this is jane', 'jane'], ['i am jane smith', 'jane'],
+    ['deliver to Lot 5 Hope Gardens', 'Lot 5'], ['Unit 4B Palm Court', '4B'], ['apt 12 near the park', 'apt 12'], ['I live in Mandeville', 'Mandeville'], ['St. Catherine parish', 'Catherine'],
+    ['see www.example.com/pay', 'example'], ['go to www.shopx.xyz/pay', 'shopx'], ['visit mysite.com', 'mysite'],
+    ['eight seven six five five five zero one two three', 'five five'],
+  ];
+  it.each(evade)('removes %s', (input, leaked) => { const out = redact(input); expect(out).not.toContain(leaked); expect(containsResidualPii(out)).toBe(false); });
+  it('keeps benign text', () => { expect(redact('I am looking for 500 flyers')).toContain('looking'); });
+  it.each(['mail a@b.co', 'x at y dot com', '٨٧٦٥٥٥٠١٢٣٤', 'www.x.org', 'one two three four five six seven', 'my name is Bob', 'Lot 9'])('tripwire flags %s', (t) => expect(containsResidualPii(t)).toBe(true));
+  it('redacts snippets before the model sees them', async () => {
+    const m = fake('We are open.');
+    await generateDraft({ messages: [{ from: 'customer', text: 'What are your business hours?' }], snippets: [{ id: 'k1', title: 'Business hours', body: 'Business hours 9-5, call 876 555 0123 or hello@shop.com' }] }, m, ON);
+    expect(m.complete).toHaveBeenCalledTimes(1);
+    const sent = JSON.stringify(m.complete.mock.calls); expect(sent).not.toContain('555 0123'); expect(sent).not.toContain('hello@shop.com');
+  });
+});
+
+describe('authorization and concurrency', () => {
+  const body = { conversationRef: 'c1', messages: [{ from: 'customer', text: 'What are your business hours?' }], snippets };
+  const as = (id: string, role: string, store: any, extra: Partial<Deps> = {}): Deps => ({ authenticate: async () => ({ id, role }), store, model: fake('We are open Monday to Friday.'), env: ON, ...extra });
+  it('reps cannot supply snippets; without snippets they get a handoff', async () => {
+    const st = memStore();
+    expect((await call(as('r1', 'rep', st), 'aiDraftCreate', body)).status).toBe(403);
+    expect((await call(as('r1', 'rep', st), 'aiDraftCreate', { ...body, snippets: [] })).json.handoff).toBe(true);
+  });
+  it('reps cannot approve or reject; managers can; rejecter recorded', async () => {
+    const st = memStore(); const c = await call(as('m1', 'manager', st), 'aiDraftCreate', body); const id = c.json.draft.id;
+    expect((await call(as('r1', 'rep', st), 'aiDraftApprove', { id, text: c.json.draft.text })).status).toBe(404);
+    st.rows[0].created_by = 'r1';
+    expect((await call(as('r1', 'rep', st), 'aiDraftApprove', { id, text: c.json.draft.text })).status).toBe(403);
+    expect((await call(as('r1', 'rep', st), 'aiDraftReject', { id })).status).toBe(403);
+    const r = await call(as('m1', 'manager', st), 'aiDraftReject', { id }); expect(r.json.draft).toMatchObject({ status: 'rejected', rejected_by: 'm1' });
+  });
+  it('reps see and edit only their own drafts', async () => {
+    const st = memStore(); const c = await call(as('m1', 'manager', st), 'aiDraftCreate', body); const id = c.json.draft.id;
+    expect((await call(as('r1', 'rep', st), 'aiDraftList', { conversationRef: 'c1' })).json.drafts).toHaveLength(0);
+    expect((await call(as('r1', 'rep', st), 'aiDraftEdit', { id, text: 'x' })).status).toBe(404);
+    st.rows[0].created_by = 'r1';
+    expect((await call(as('r1', 'rep', st), 'aiDraftList', { conversationRef: 'c1' })).json.drafts).toHaveLength(1);
+    expect((await call(as('r1', 'rep', st), 'aiDraftEdit', { id, text: 'Edited' })).status).toBe(200);
+  });
+  it('stale revision returns 409 on approve and edit', async () => {
+    const st = memStore(); const c = await call(as('m1', 'manager', st), 'aiDraftCreate', body); const id = c.json.draft.id;
+    const racing = { ...st, get: async (i: string) => { const r = await st.get(i); st.rows[0].revision += 1; return r; } } as any;
+    expect((await call(as('m1', 'manager', racing), 'aiDraftApprove', { id, text: c.json.draft.text })).status).toBe(409);
+    expect((await call(as('m1', 'manager', racing), 'aiDraftEdit', { id, text: 'y' })).status).toBe(409);
+  });
+  it('server-derived names are scrubbed', async () => {
+    const m = fake('We are open.'); const st = memStore();
+    await call(as('m1', 'manager', st, { model: m }), 'aiDraftCreate', { ...body, messages: [{ from: 'customer', text: 'business hours? asked by Doe' }] });
+    expect(JSON.stringify(m.complete.mock.calls)).not.toContain('Doe');
+  });
+});
+
+describe('guided flow quantity', () => {
+  it('rejects quantity 0 and stays on the step', () => {
+    let r = startRun(quoteIntakeFlow); r = advance(quoteIntakeFlow, r, { id: 'a', text: 'Mugs' }).run;
+    const z = advance(quoteIntakeFlow, r, { id: 'b', text: '0' }); expect(z.accepted).toBe(false); expect(z.run.stepId).toBe('quantity'); expect(z.run.data.quantity).toBeUndefined();
+  });
 });

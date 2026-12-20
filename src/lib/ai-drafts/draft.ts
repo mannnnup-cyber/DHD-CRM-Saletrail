@@ -28,11 +28,13 @@ export async function generateDraft(input: DraftInput, client: ModelClient | nul
   const recent = input.messages.slice(-6);
   const lastCustomer = [...recent].reverse().find((m) => m.from === 'customer');
   const question = redact(lastCustomer?.text ?? '', { knownNames: input.knownNames });
-  const grounding = selectGrounding(question, input.snippets);
+  // Snippets are staff-curated but still pass through redaction and size caps.
+  const clean = input.snippets.slice(0, 50).map((s) => ({ id: s.id.slice(0, 80), title: redact(s.title.slice(0, 200)), body: redact(s.body.slice(0, 1000)) }));
+  const grounding = selectGrounding(question, clean);
   if (!grounding.length || !client) return { status: 'handoff', reason: 'no_grounding' };
 
   const convo = recent.map((m) => `${m.from}: ${redact(m.text, { knownNames: input.knownNames })}`).join('\n');
-  if (containsResidualPii(convo)) return { status: 'handoff', reason: 'pii_guard' };
+  if (containsResidualPii(convo) || containsResidualPii(grounding.map((s) => `${s.title} ${s.body}`).join('\n'))) return { status: 'handoff', reason: 'pii_guard' };
   const user = `KNOWLEDGE:\n${grounding.map((s) => `[${s.id}] ${s.title}: ${s.body}`).join('\n')}\n\nCONVERSATION (redacted):\n${convo}`;
 
   let raw: string;

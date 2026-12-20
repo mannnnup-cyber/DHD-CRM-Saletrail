@@ -2,6 +2,13 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-20 — AI drafts security hardening (same branch)
+
+- Redaction: NFKC plus non-ASCII digit folding, spelled emails, case-insensitive name intros, suffix-less addresses (Lot/Unit/Apt/#, Jamaican parishes/towns), scheme-less links, spelled digit runs; wider residual-PII tripwire fails closed to hand-off. Snippets are redacted and capped (50 x 1000 chars) before the model.
+- Authorization: only owner/manager supply snippets, approve or reject; reps create/get/edit/list only their own drafts; rejecter recorded. Optimistic concurrency on revision (409). Flag-off and unauthenticated return the identical 404. Migration adds rejected_by, REVOKE from anon/authenticated, terminal-reject trigger (not applied).
+
+---
+
 ## 2026-12-20 — Guided flows and AI reply drafts (WP-FLOW-01 / WP-AI-01, branch `feat/guided-ai-drafts`)
 
 - Pure libs `src/lib/guided/` (deterministic quote-intake state machine, suggestions only) and `src/lib/ai-drafts/` (redaction, snippet grounding, injected model client, approval records).

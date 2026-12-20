@@ -11,6 +11,8 @@ export interface DraftRecord {
   sources: string[];
   revision: number;
   edited_by: string | null;
+  created_by: string;
+  rejected_by: string | null;
   approved_by: string | null;
   approved_text: string | null;
   approved_text_sha256: string | null;
@@ -19,8 +21,8 @@ export interface DraftRecord {
 export const sha256 = (t: string) => createHash('sha256').update(t, 'utf8').digest('hex');
 const human = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.toLowerCase() !== 'ai' && !/^ai[:_-]/i.test(id);
 
-export function newDraft(id: string, conversationRef: string, text: string, sources: string[]): DraftRecord {
-  return { id, conversation_ref: conversationRef, status: 'pending', author: 'ai', text, sources, revision: 1, edited_by: null, approved_by: null, approved_text: null, approved_text_sha256: null, approved_at: null };
+export function newDraft(id: string, conversationRef: string, text: string, sources: string[], createdBy = 'system'): DraftRecord {
+  return { id, conversation_ref: conversationRef, status: 'pending', author: 'ai', text, sources, revision: 1, created_by: createdBy, rejected_by: null, edited_by: null, approved_by: null, approved_text: null, approved_text_sha256: null, approved_at: null };
 }
 
 // Editing creates a new pending revision; any previous approval is void.
@@ -38,13 +40,13 @@ export function approveDraft(d: DraftRecord, approverId: string, reviewedText: s
   if (!human(approverId)) throw new Error('A logged-in staff user is required.');
   if (d.status !== 'pending') throw new Error('Only pending drafts can be approved.');
   if (reviewedText !== d.text) throw new Error('Text changed since review; re-approve the exact text.');
-  return { ...d, status: 'approved', approved_by: approverId, approved_text: d.text, approved_text_sha256: sha256(d.text), approved_at: now.toISOString() };
+  return { ...d, status: 'approved', revision: d.revision + 1, approved_by: approverId, approved_text: d.text, approved_text_sha256: sha256(d.text), approved_at: now.toISOString() };
 }
 
 export function rejectDraft(d: DraftRecord, userId: string): DraftRecord {
   if (!human(userId)) throw new Error('A logged-in staff user is required.');
   if (d.status !== 'pending') throw new Error('Only pending drafts can be rejected.');
-  return { ...d, status: 'rejected' };
+  return { ...d, status: 'rejected', revision: d.revision + 1, rejected_by: userId };
 }
 
 // Guard for any staff send path: exact approved text only.

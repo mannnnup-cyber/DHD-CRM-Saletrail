@@ -13,10 +13,11 @@ const ROLES = ['owner', 'manager', 'rep'];
 
 export interface Caller { id: string; role: string }
 export interface DraftStore {
-  insert(row: DraftRecord & { created_by: string }): Promise<void>;
+  insert(row: DraftRecord): Promise<void>;
   get(id: string): Promise<DraftRecord | null>;
-  update(row: DraftRecord): Promise<void>;
+  update(row: DraftRecord, expectedRevision: number): Promise<boolean>;
   list(conversationRef: string): Promise<DraftRecord[]>;
+  knownNames(contactId: string | null, callerId: string): Promise<string[]>;
 }
 export interface Deps { authenticate: (req: VercelRequest) => Promise<Caller | null>; store: DraftStore | null; model: ModelClient | null; env?: Record<string, string | undefined> }
 
@@ -45,46 +46,72 @@ export function supabaseStore(): DraftStore | null {
   if (!url || !secret) return null;
   const db = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
   const t = () => db.from('ai_reply_drafts');
-  const ok = (e: any) => { if (e) fail(503, 'Draft storage is unavailable. The reviewed migration may be pending.'); };
+  const ok = (e: any) => { if (e) fail(503, 'Draft storage is unavailable.'); };
   return {
     async insert(r) { ok((await t().insert(r)).error); },
     async get(id) { const { data, error } = await t().select('*').eq('id', id).maybeSingle(); ok(error); return (data as DraftRecord) || null; },
-    async update(r) { const { id, created_by, ...rest } = r as any; ok((await t().update(rest).eq('id', id)).error); },
+    // Optimistic concurrency: only the row at the revision the caller read may be updated.
+    async update(r, expectedRevision) { const { id, created_by, ...rest } = r as any; const { data, error } = await t().update(rest).eq('id', id).eq('revision', expectedRevision).select('id'); ok(error); return Array.isArray(data) && data.length === 1; },
     async list(ref) { const { data, error } = await t().select('*').eq('conversation_ref', ref).order('created_at', { ascending: false }).limit(20); ok(error); return (data as DraftRecord[]) || []; },
+    async knownNames(contactId, callerId) {
+      const names: string[] = [];
+      if (contactId && /^[0-9a-f-]{36}$/i.test(contactId)) { const { data } = await db.from('contacts').select('name').eq('id', contactId).maybeSingle(); if (data?.name) names.push(String(data.name)); }
+      const { data: p } = await db.from('user_profiles').select('name').eq('id', callerId).maybeSingle(); if (p?.name) names.push(String(p.name));
+      return names;
+    },
   };
 }
 
 export async function handleAiDrafts(req: VercelRequest, res: VercelResponse, deps: Deps) {
   res.setHeader('Cache-Control', 'no-store');
+  // Flag-off and unauthenticated are deliberately indistinguishable (same 404 body),
+  // so callers cannot probe whether the feature is enabled.
+  const hidden = () => fail(404, 'Not found.');
   try {
     if (req.method !== 'POST') fail(405, 'Unsupported request method.');
     // Flag gate first: with the flag off no data is touched and nothing is processed.
-    if (!aiDraftsEnabled(deps.env ?? process.env)) fail(404, 'AI drafting is not enabled.');
+    if (!aiDraftsEnabled(deps.env ?? process.env)) hidden();
     const caller = await deps.authenticate(req);
-    if (!caller) fail(401, 'Authentication required.');
+    if (!caller) hidden();
     if (!ROLES.includes(caller!.role)) fail(403, 'AI drafts require an active owner, manager or rep.');
     if (!deps.store) fail(503, 'AI drafts are unavailable.');
     const store = deps.store!;
+    const privileged = caller!.role === 'owner' || caller!.role === 'manager';
     const b = (req.body && typeof req.body === 'object' ? req.body : {}) as any;
     const action = String(req.query.action);
+    // Reps may only touch drafts they created; owner/manager may touch any.
+    const mine = (d: DraftRecord) => privileged || d.created_by === caller!.id;
     if (action === 'aiDraftCreate') {
       const ref = str(b.conversationRef, 200);
-      if (!Array.isArray(b.messages) || b.messages.length > 20 || !Array.isArray(b.snippets) || b.snippets.length > 100) fail(400, 'Invalid request.');
+      if (!Array.isArray(b.messages) || b.messages.length > 20) fail(400, 'Invalid request.');
+      // Grounding is a curated source: only owner/manager may supply snippets.
+      const rawSnippets: any[] = Array.isArray(b.snippets) ? b.snippets : [];
+      if (rawSnippets.length && !privileged) fail(403, 'Only an owner or manager can supply knowledge snippets.');
+      if (rawSnippets.length > 50) fail(400, 'Invalid request.');
       const messages = b.messages.map((m: any) => ({ from: m?.from === 'staff' ? 'staff' : 'customer', text: typeof m?.text === 'string' ? m.text.slice(0, 4000) : '' }));
-      const snippets = b.snippets.filter((s: any) => s && typeof s.id === 'string' && typeof s.title === 'string' && typeof s.body === 'string').map((s: any) => ({ id: s.id.slice(0, 80), title: s.title.slice(0, 200), body: s.body.slice(0, 2000) }));
-      const knownNames = Array.isArray(b.knownNames) ? b.knownNames.filter((n: any) => typeof n === 'string').slice(0, 10) : [];
+      const snippets = rawSnippets.filter((s: any) => s && typeof s.id === 'string' && typeof s.title === 'string' && typeof s.body === 'string').map((s: any) => ({ id: s.id.slice(0, 80), title: s.title.slice(0, 200), body: s.body.slice(0, 1000) }));
+      // Names to scrub: derived server-side from the contact and caller, plus any supplied (additive only).
+      const supplied = Array.isArray(b.knownNames) ? b.knownNames.filter((n: any) => typeof n === 'string').slice(0, 10) : [];
+      const derived = await store.knownNames(typeof b.contactId === 'string' ? b.contactId : null, caller!.id).catch(() => []);
+      const knownNames = [...derived, ...supplied];
       const out = await generateDraft({ messages, snippets, knownNames }, deps.model, deps.env ?? process.env);
       if (out.status !== 'pending') return res.json({ success: true, handoff: true, reason: out.status === 'handoff' ? out.reason : out.status });
-      const draft = newDraft(randomUUID(), ref, out.text, out.sources);
-      await store.insert({ ...draft, created_by: caller!.id });
+      const draft = newDraft(randomUUID(), ref, out.text, out.sources, caller!.id);
+      await store.insert(draft);
       return res.json({ success: true, draft });
     }
-    if (action === 'aiDraftList') return res.json({ success: true, drafts: await store.list(str(b.conversationRef, 200)) });
+    if (action === 'aiDraftList') return res.json({ success: true, drafts: (await store.list(str(b.conversationRef, 200))).filter(mine) });
     const d = await store.get(str(b.id, 64));
-    if (!d) fail(404, 'Draft not found.');
-    if (action === 'aiDraftEdit') { const n = editDraft(d!, caller!.id, str(b.text, 1500)); await store.update(n); return res.json({ success: true, draft: n }); }
-    if (action === 'aiDraftApprove') { const n = approveDraft(d!, caller!.id, str(b.text, 1500)); await store.update(n); return res.json({ success: true, draft: n, sent: false }); }
-    if (action === 'aiDraftReject') { const n = rejectDraft(d!, caller!.id); await store.update(n); return res.json({ success: true, draft: n }); }
+    if (!d || !mine(d)) fail(404, 'Draft not found.');
+    const conflict = () => fail(409, 'Draft changed. Refresh and review the latest text.');
+    if (action === 'aiDraftEdit') { const n = editDraft(d!, caller!.id, str(b.text, 1500)); if (!(await store.update(n, d!.revision))) conflict(); return res.json({ success: true, draft: n }); }
+    // Approval and rejection are a decision: owner/manager only.
+    if (action === 'aiDraftApprove' || action === 'aiDraftReject') {
+      if (!privileged) fail(403, 'Only an owner or manager can approve or reject drafts.');
+      const n = action === 'aiDraftApprove' ? approveDraft(d!, caller!.id, str(b.text, 1500)) : rejectDraft(d!, caller!.id);
+      if (!(await store.update(n, d!.revision))) conflict();
+      return res.json(action === 'aiDraftApprove' ? { success: true, draft: n, sent: false } : { success: true, draft: n });
+    }
     fail(400, 'Unknown action.');
   } catch (err) {
     if (err instanceof E) return res.status(err.status).json({ error: err.message });
