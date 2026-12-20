@@ -2,6 +2,14 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-20 — Guided flows and AI reply drafts (WP-FLOW-01 / WP-AI-01, branch `feat/guided-ai-drafts`)
+
+- Pure libs `src/lib/guided/` (deterministic quote-intake state machine, suggestions only) and `src/lib/ai-drafts/` (redaction, snippet grounding, injected model client, approval records).
+- Actions `aiDraftCreate|List|Edit|Approve|Reject` inside `api/whatsapp.ts`; owner/manager/rep session auth; 404 unless `FOLLOPS_AI_DRAFTS_ENABLED === 'true'` (default off). No model provider is wired; tests use a fake. Nothing is ever sent by this code; approval records approver and exact text, edits void approval.
+- Additive migration `20261220000000_ai_reply_drafts.sql` prepared, NOT applied. See `docs/work-packets/active/WP-AI-01-guided-ai-drafts.md`.
+
+---
+
 ## 2026-12-10 — Re-link phone for a connected-but-silent WhatsApp session (branch `feat/whatsapp-relink`)
 
 - **Evidence:** Evolution reported `open` and the CRM webhook was healthy (Supabase inserts returned 201), but no `messages.upsert` events arrived for hours (newest stored message stuck on Dec 9). Redeploying Evolution reconnected it but replayed only a few old messages, so the session was stale. The old amber button only re-registered the webhook, and Reconnect just closed because the state was `open`.

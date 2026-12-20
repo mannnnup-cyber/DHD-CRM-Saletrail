@@ -15,6 +15,10 @@
 
 ## Open Security Items
 
+### AI reply drafts (WP-AI-01) — 2026-12-20
+
+A model provider is an EXTERNAL INTEGRATION. None is wired in code; sending real customer content to a provider remains owner-gated (model, data policy, DPA, cost cap). The feature is OFF unless `FOLLOPS_AI_DRAFTS_ENABLED === 'true'` and stays off until the owner approves. Safeguards: redaction of phones, emails, names, addresses and payment details before any model call (with residual-PII tripwire); grounding only in staff-curated snippets, else hand to human; drafts are stored pending with author=ai; approval binds approver and exact text, edits void approval; no code path sends. Table `ai_reply_drafts` (not applied) has RLS enabled with no policies.
+
 ### Email-first Inbox scoped controls — 2026-10-14
 
 New Inbox access requires a fresh verified JWT and active canonical profile;

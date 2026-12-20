@@ -43,6 +43,7 @@ describe('redaction', () => {
   it('model never receives raw PII', async () => {
     const m = fake('We are open Monday to Friday.');
     await generateDraft({ messages: [{ from: 'customer', text: 'Hi Jane Doe, jane@example.com 876 555 0123 card 4111 1111 1111 1111 at 12 Hope Road: what are your business hours?' }], snippets, knownNames: ['Jane Doe'] }, m, ON);
+    expect(m.complete).toHaveBeenCalledTimes(1);
     const sent = JSON.stringify(m.complete.mock.calls);
     for (const leak of ['jane@example.com', '555 0123', '4111', 'Hope Road', 'Jane']) expect(sent).not.toContain(leak);
   });
