@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { verifyCron } from '../src/lib/webhook-security.js';
+import { authenticateRequest, MANAGER_ROLES } from '../src/lib/api-auth.js';
 
 const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
 const _key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -499,10 +500,21 @@ async function unlinkContact(req: VercelRequest, res: VercelResponse) {
 // Combined handler
 // ---------------------------------------------------------------------------
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  // WP-SEC-01: no wildcard CORS (the SPA is same-origin); Authorization is a permitted header.
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Cron-Secret');
   if (req.method === 'OPTIONS') return res.status(200).end();
+  // Session required for everything except the cron entry point, which carries its own proof
+  // (CRON_SECRET, checked below) and the open analyze target (see below). toggleRule changes automation behaviour: owner/manager only.
+  // OPEN (P0, owner decision pending): target=analyze is left ungated because the Android companion
+  // may call it without a token; it needs a companion token design (separate packet), see WP-SEC-01.
+  const isCronRun = req.query.target === 'automation' && req.query.action === 'run';
+  const isOpenAnalyze = req.query.target === 'analyze';
+  if (!isCronRun && !isOpenAnalyze) {
+    const managerOnly = req.query.target === 'automation' && req.query.action === 'toggleRule';
+    const caller = await authenticateRequest(req, res, managerOnly ? MANAGER_ROLES : undefined);
+    if (!caller) return;
+  }
   if (!supabase) return res.status(503).json({ error: 'Supabase not configured' });
 
   const { target, action } = req.query as Record<string, string>;

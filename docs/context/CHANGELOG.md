@@ -46,6 +46,14 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-16 — WP-SEC-01 API auth gating (branch `fix/api-auth-gating`, local, not deployed)
+
+- **Security:** `api/contacts.ts`, `api/crm.ts` and `api/tasks.ts` were fully anonymous with CORS `*` and the service-role client. All actions now require a verified session plus active profile (`src/lib/api-auth.ts`, same contract as `api/users.ts`); owner/manager only for `mergeContacts`, `migrate`, enrichment (spend/SSRF) and automation `toggleRule`. Exempt: cron `automation&action=run` (CRON_SECRET) and `target=analyze` (open P0, companion token design needed). Wildcard CORS removed on the three endpoints.
+- **SPA:** `authHeaders()` on every gated SPA call (the scan test pins the set: 26 gated calls plus the single allow-listed Settings cron 'Run now' call); scan test prevents regressions.
+- **Release:** ship client and server together; re-login after deploy; verify cron. Open owner questions in `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`. Full suite 1035 passing, tsc and build pass.
+
+---
+
 ## 2026-12-14 — F4 contact reconciliation (branch `feat/f4-contact-reconciliation`, local, not deployed)
 
 - **Security:** `api/contacts.ts` `resolve`, `search` and `searchOrders`, plus the duplicated resolvers in `api/whatsapp.ts` and `api/email.ts` and the fuzzy last-9 `.or()` in `addWhatsAppCall`, interpolated user input into PostgREST `.or()` filters (same class as the WooCommerce finding). All now use parameterised `.ilike/.eq` queries with exact in-code verification (`src/lib/contacts/identity.ts`). Reviewed-safe interpolation left in place: WhatsApp search (quoted/escaped), inbox cursor (uuid/timestamp validated).
