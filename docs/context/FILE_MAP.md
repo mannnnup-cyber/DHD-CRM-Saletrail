@@ -10,6 +10,7 @@ Evidence and limits: `docs/WHATSAPP-LABEL-READ-RECOVERY.md`.
 WP-SEC-02 (local branch, 2026-12-16): `src/lib/safe-fetch.ts` SSRF-safe HTML fetch used by `scrapeWebsite`; tests `tests/safe-fetch.test.ts`; see `docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md`.
 
 WP-SEC-01 (local branch, 2026-12-16): `src/lib/api-auth.ts` gates api/contacts.ts, api/crm.ts, api/tasks.ts; tests `tests/api-auth-gating.test.ts`, `tests/spa-api-auth-headers.test.ts`; see `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`.
+WP-SEC-01 (local branch, 2026-12-16): `src/lib/api-auth.ts` gates api/contacts.ts, api/crm.ts, api/tasks.ts; tests `tests/api-auth-gating.test.ts`, `tests/spa-api-auth-headers.test.ts`; see `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`. WP-SEC-03 (local branch, 2026-12-17): crm `target=analyze` gated in api/crm.ts; see `docs/work-packets/planning/WP-SEC-03-ANALYZE-AUTH.md`.
 
 F4 contact reconciliation (local branch, 2026-12-14): `src/lib/contacts/identity.ts` is the one shared contact identity resolver; see `docs/work-packets/planning/WP-F4-CONTACT-RECONCILIATION.md`.
 
