@@ -88,6 +88,7 @@ export const matrix: Entry[] = [
   E('crm opportunities', 'crm', { target: 'opportunities' }, 'GET', 'any'),
   E('crm opportunities dismiss', 'crm', { target: 'opportunities', action: 'dismiss' }, 'POST', 'any', { body: { ruleKey: 'r', sourceId: 's' } }),
   E('crm team stats', 'crm', { target: 'team', action: 'stats' }, 'GET', 'any'),
+  E('crm ops responseTimes (self-gated, #50)', 'crm', { target: 'ops', action: 'responseTimes' }, 'GET', 'manager'),
   E('crm automation getStatus', 'crm', { target: 'automation', action: 'getStatus' }, 'GET', 'any'),
   E('crm automation toggleRule', 'crm', { target: 'automation', action: 'toggleRule' }, 'POST', 'manager', { body: { ruleId: 'r', isActive: true } }),
   E('crm automation run (cron)', 'crm', { target: 'automation', action: 'run' }, 'GET', 'cron'),
