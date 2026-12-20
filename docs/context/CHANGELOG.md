@@ -97,6 +97,14 @@ Entries are newest first. Each entry covers a development session or sprint.
 - **Review follow-ups (security should-fix):** invalid `proposedAt` now blocks one item instead of aborting the transaction; object URLs are revoked on unmount.
 - **Gates:** hosted migration, media upload (WP-SOCIAL-02b), live publication remain owner-gated and unperformed; write gate unchanged. GitNexus unavailable; callers mapped by grep.
 
+## 2026-12-18 — WP-OPS-01 response-time and assignment measurement (branch `feat/ops-response-time`)
+
+- **Added:** `src/lib/ops/response-time.ts` (pure: first response, response time, optional business-hours clock, SLA met/breached/pending, assignment delay and reassignment count, nearest-rank percentiles) and `src/lib/ops/response-report.ts`, dispatched read-only from the existing `api/crm.ts` as `GET ?target=ops&action=responseTimes`. Owner/manager session only; no writes, no sends, no provider calls.
+- **Honest unknowns:** open waits are never counted as numbers; per-responder figures group under `unknown` because messages store no sender; assignment delay is `unknown` because no assignment timestamp is stored (`whatsapp_chats.updated_at` moves on any edit). No migration.
+- **Verification:** development only (synthetic-row unit tests with 5 mutation checks). Live operational acceptance is not done; see `docs/work-packets/active/WP-OPS-01.md`. Auth stacking: uses the canonical authenticate pattern because `src/lib/api-auth.ts` is not on master; swap when WP-SEC-01 merges.
+
+---
+
 ## 2026-12-10 — Re-link phone for a connected-but-silent WhatsApp session (branch `feat/whatsapp-relink`)
 
 - **Evidence:** Evolution reported `open` and the CRM webhook was healthy (Supabase inserts returned 201), but no `messages.upsert` events arrived for hours (newest stored message stuck on Dec 9). Redeploying Evolution reconnected it but replayed only a few old messages, so the session was stale. The old amber button only re-registered the webhook, and Reconnect just closed because the state was `open`.

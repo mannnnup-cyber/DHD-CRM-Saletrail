@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { verifyCron } from '../src/lib/webhook-security.js';
 import { authenticateRequest, MANAGER_ROLES, type ApiCaller } from '../src/lib/api-auth.js';
+import { handleResponseTimes } from '../src/lib/ops/response-report.js';
 
 const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
 const _key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -657,6 +658,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
 
     return res.status(200).json({ opportunities: all, count: all.length });
+  }
+
+  // ── Ops metrics (WP-OPS-01, read-only, owner/manager session) ─────────────
+  if (target === 'ops') {
+    if (action === 'responseTimes') return handleResponseTimes(req, res, supabase);
+    return res.status(404).json({ error: 'Action not found' });
   }
 
   // ── Team stats ────────────────────────────────────────────────────────────
