@@ -102,6 +102,9 @@ Entries are newest first. Each entry covers a development session or sprint.
 - **Added:** `src/lib/ops/response-time.ts` (pure: first response, response time, optional business-hours clock, SLA met/breached/pending, assignment delay and reassignment count, nearest-rank percentiles) and `src/lib/ops/response-report.ts`, dispatched read-only from the existing `api/crm.ts` as `GET ?target=ops&action=responseTimes`. Owner/manager session only; no writes, no sends, no provider calls.
 - **Honest unknowns:** open waits are never counted as numbers; per-responder figures group under `unknown` because messages store no sender; assignment delay is `unknown` because no assignment timestamp is stored (`whatsapp_chats.updated_at` moves on any edit). No migration.
 - **Verification:** development only (synthetic-row unit tests with 5 mutation checks). Live operational acceptance is not done; see `docs/work-packets/active/WP-OPS-01.md`. Auth stacking: uses the canonical authenticate pattern because `src/lib/api-auth.ts` is not on master; swap when WP-SEC-01 merges.
+## 2026-12-18 — WP-WA-01 delivery/read receipts, gated and unapplied (branch `feat/wa-receipts`)
+
+- Pure monotonic receipt reducer, Evolution `messages.update` parser (source-verified shape, live 2.3.7 not observed), compare-and-set apply, additive unapplied migration, flag `WA_RECEIPTS_ENABLED` (off by default). `api/whatsapp.ts`: one guarded block; webhook callback unchanged. Details and limitations: `docs/work-packets/active/WP-WA-01.md`. Webhook signature verification still open.
 
 ---
 
