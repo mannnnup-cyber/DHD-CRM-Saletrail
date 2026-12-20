@@ -114,6 +114,15 @@ Entries are newest first. Each entry covers a development session or sprint.
 - **Hook:** `api/crm.ts` `fireTask` claims a run only when `AUTOMATION_CLAIMS_ENABLED === 'true'` (default off); creates tasks only. No new api file.
 - **Tests:** unit with 10 mutation checks; real-Postgres (`FOLLOPS_TEST_PG_URL`, skipped otherwise) at 8 and 16 connections with 6 mutation proofs.
 
+## 2026-12-19 — Marketing attribution reporting (branch `feat/marketing-attribution`, WP-SOCIAL-04 reporting slice)
+
+- **Added:** pure `src/lib/attribution/` (first-touch and last-touch side by side; verified net revenue = completed WooCommerce orders only; refunded, cancelled, failed and pending/processing never net; currencies never summed; unknown stays `unattributed`; touches after an order ignored; dedupe by id) and a read-only `GET /api/social?action=attribution&days=1..366` (default 90) in the existing handler. Owner/manager session only, row caps (evidence 2000, orders 2000, quotes 1000, posts 5000) with truncation flags, no PII or evidence text in the response, no provider call.
+- **Tests:** 11 library tests (6 mutation checks each caught) and 7 handler tests. Development verification only.
+- **No migration.** The social tables come from the unmerged studio branch; on a database without them the report returns `available:false`.
+- **Not done / blockers:** see the WP doc (no UTM or post link on orders, partial refunds not stored, quotes link only via deals, no UI).
+
+---
+
 ## 2026-12-10 — Re-link phone for a connected-but-silent WhatsApp session (branch `feat/whatsapp-relink`)
 
 - **Evidence:** Evolution reported `open` and the CRM webhook was healthy (Supabase inserts returned 201), but no `messages.upsert` events arrived for hours (newest stored message stuck on Dec 9). Redeploying Evolution reconnected it but replayed only a few old messages, so the session was stale. The old amber button only re-registered the webhook, and Reconnect just closed because the state was `open`.
