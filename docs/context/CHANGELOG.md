@@ -10,6 +10,13 @@
 - **Corrected:** `INTEGRATIONS.md` BrightBean status (the `/accounts/` 500 is recorded as resolved in the task board and WP-SOCIAL-INBOX).
 - **Evidence:** a discarded trial cherry-pick of Studio BB-01..07 onto master `e0c4c55` (no source conflicts, `tsc` clean, 692/701 tests; 9 failures environmental, identical on pristine master in a shallow clone).
 - **Not changed:** application code, database, hosted configuration, providers, credentials, messages. GitNexus symbol impact not applicable (documentation only); scope verified with `git diff/status`.
+## 2026-12-13 — Automation run accepts Vercel's Bearer cron header (branch `fix/automation-endpoint-auth`, not merged or deployed)
+
+- **Finding (verified on master `e0c4c55`):** `api/crm.ts` read only `x-cron-secret` / `?secret=` for `?target=automation&action=run`, and allowed any caller while `CRON_SECRET` was unset. Vercel cron sends `Authorization: Bearer <CRON_SECRET>`, so setting the secret would have made the scheduled call fail with 401. PR #26's `verifyCron` helper (`src/lib/webhook-security.ts`) already supported Bearer but was never wired into `api/crm.ts`.
+- **Change:** the `run` action now uses `verifyCron` in `'lenient'` mode: Bearer, legacy header and query secret are accepted when `CRON_SECRET` is set and everything else gets 401 before any database access; with no secret the run still proceeds (so the daily job is not interrupted) and logs a warning.
+- **Tests:** `tests/crm-automation-auth.test.ts` (6): Bearer, legacy header/query, missing/wrong/wrong-length/empty proof, unset-secret warning, other actions unchanged. Full suite 665/665, `tsc` clean.
+- **Owner steps:** set `CRON_SECRET` in Vercel and redeploy; confirm the 09:00 run succeeds; then change `mode: 'lenient'` to `'strict'` in `api/crm.ts` (one word) to fail closed.
+- **Not changed (known Stage 2 item):** the rest of `api/crm.ts` is unauthenticated with CORS `*` — dashboard aggregates, `getStatus` and `toggleRule` included. A broad API authentication redesign needs its own packet and security review (AGENTS.md).
 
 Entries are newest first. Each entry covers a development session or sprint.
 
