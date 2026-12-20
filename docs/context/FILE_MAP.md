@@ -7,6 +7,8 @@ project/validate sanitized unknown reasons without changing mutation authority.
 `tests/browser/label-regressions.mjs` exports synthetic rendered assertions.
 Evidence and limits: `docs/WHATSAPP-LABEL-READ-RECOVERY.md`.
 
+WP-SEC-02 (local branch, 2026-12-16): `src/lib/safe-fetch.ts` SSRF-safe HTML fetch used by `scrapeWebsite`; tests `tests/safe-fetch.test.ts`; see `docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md`.
+
 WP-SEC-01 (local branch, 2026-12-16): `src/lib/api-auth.ts` gates api/contacts.ts, api/crm.ts, api/tasks.ts; tests `tests/api-auth-gating.test.ts`, `tests/spa-api-auth-headers.test.ts`; see `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`.
 
 F4 contact reconciliation (local branch, 2026-12-14): `src/lib/contacts/identity.ts` is the one shared contact identity resolver; see `docs/work-packets/planning/WP-F4-CONTACT-RECONCILIATION.md`.
@@ -87,6 +89,7 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
     { "file": "api/crm.ts", "purpose": "Core CRM engine: automation runner (cron), opportunity/action-list rules, team statistics endpoint", "actions": ["runAutomation (cron)", "opportunities", "teamStats"], "risk": "Automation logic creates tasks in Supabase; changes here affect daily pipeline execution" },
     { "file": "api/tasks.ts", "purpose": "Task CRUD: GET (list with contact+rep name joins), POST (create), PATCH (update/toggle complete)", "actions": ["GET /api/tasks", "POST /api/tasks", "PATCH /api/tasks"], "note": "Created because browser Supabase client is broken — Tasks.tsx must use this endpoint" },
     { "file": "api/contacts.ts", "purpose": "Contact identity resolution (shared helper; 409 ambiguous), list, get by id, migrate leads, parameterised search/searchOrders (no .or() interpolation). Every action requires a session (WP-SEC-01); owner/manager only for mergeContacts, migrate, enrichment", "actions": ["list", "get", "resolve", "migrate", "search", "searchOrders"] },
+    { "file": "src/lib/safe-fetch.ts", "purpose": "WP-SEC-02 safeFetchHtml: SSRF-safe fetch (public IPs only, DNS-pinned connection, manual redirects max 3, 8s, 1MB, HTML only, generic errors); used by api/contacts.ts scrapeWebsite", "dependsOn": [] },
     { "file": "src/lib/api-auth.ts", "purpose": "WP-SEC-01 shared session gate authenticateRequest(req,res,roles?) for api/contacts.ts, api/crm.ts, api/tasks.ts (Bearer -> getUser -> active user_profiles -> optional roles); api/users.ts keeps its own copy", "dependsOn": [] },
     { "file": "src/lib/contacts/identity.ts", "purpose": "WP-F4 single identity resolver shared by WhatsApp, email, WooCommerce, GSM and /api/contacts: parameterised exact lookups, last-10-digit phone identity, phoneFromChatId (no LID/group), ambiguous/error outcomes, in-process creation lock, never merges", "dependsOn": [] },
     { "file": "src/lib/contacts/fake-contacts.ts", "purpose": "Test-only PostgREST-like contacts fake (throws on .or()); no production importer" },
