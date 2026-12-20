@@ -648,17 +648,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (target === 'automation') {
     if (action === 'run') {
       // Vercel cron sends `Authorization: Bearer <CRON_SECRET>`; legacy X-Cron-Secret and
-      // ?secret= are still accepted for manual owner triggers. 'lenient' keeps the daily run
-      // alive while CRON_SECRET is unset (it warns); switch to 'strict' once the owner has
-      // confirmed the secret is set in Vercel.
+      // ?secret= are still accepted for manual owner triggers. 'strict' fails closed: the run is
+      // rejected when CRON_SECRET is unset or the proof is missing/invalid. RELEASE ONLY AFTER the
+      // owner has set CRON_SECRET in Vercel and a scheduled run has been verified (see CHANGELOG).
       const proof = verifyCron({
         headers: req.headers as Record<string, unknown>,
         querySecret: req.query.secret,
         configuredSecret: process.env.CRON_SECRET || '',
-        mode: 'lenient',
+        mode: 'strict',
       });
       if (!proof.ok) return res.status(401).json({ error: 'Unauthorized' });
-      if (proof.warn) console.warn('[automation] CRON_SECRET is not set: automation run is unauthenticated. Set CRON_SECRET in Vercel.');
       return runAutomation(req, res);
     }
     if (action === 'getStatus') return getAutomationStatus(req, res);
