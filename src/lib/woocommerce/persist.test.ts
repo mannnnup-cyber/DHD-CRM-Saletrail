@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { syncWooOrders, upsertWooOrder, normalizePhone, resolveContact } from './persist';
 
 /**
@@ -58,6 +58,7 @@ function fakeSupabase(opts: { statusAllowed?: string[]; failOrderIds?: string[] 
                 return q;
               },
               eq(col: string, v: any) { preds.push(c => c[col] === v); return q; },
+              in(col: string, vals: any[]) { preds.push(c => vals.includes(c[col])); return q; },
               limit(n: number) { max = n; return q; },
               then(resolve: any) { resolve({ data: contacts.filter(c => preds.every(p => p(c))).slice(0, max), error: null }); },
             };
@@ -184,7 +185,7 @@ describe('resolveContact (security: no filter injection, exact matching)', () =>
 
   it('falls back to the phone number when the email is unknown', async () => {
     const { client, contacts } = fakeSupabase();
-    seed(contacts, [{ id: 'k1', email: 'other@x.com', phone_normalized: '8765550100', sources: ['WOOCOMMERCE'] }]);
+    seed(contacts, [{ id: 'k1', email: 'other@x.com', phone: '876 555 0100', phone_normalized: '8765550100', sources: ['WOOCOMMERCE'] }]);
     expect(await resolveContact(client, { name: 'A', email: 'new@x.com', phone: '876-555-0100', ...src })).toBe('k1');
   });
 
@@ -227,5 +228,51 @@ describe('upsertWooOrder', () => {
     const r = await upsertWooOrder(client, { woo_order_id: '7', status: 'on-hold' });
     expect(r.ok).toBe(false);
     expect(log.upserts).toBe(1);
+  });
+});
+
+const seedContacts = (c: any[], rows: any[]) => rows.forEach(r => c.push(r));
+
+describe('syncWooOrders: identity ambiguity and existing customer association (WP-F4)', () => {
+  const k = (id: string, extra: any = {}) => ({ id, email: null, phone_normalized: null, sources: [], ...extra });
+  // Guards: an order being linked to "the first" of two contacts that share the billing phone.
+  it('saves the order UNLINKED when the billing phone is shared by two contacts, and creates/changes no contact', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { client, orders, contacts, log } = fakeSupabase();
+    seedContacts(contacts, [k('a', { phone: '8765550105', phone_normalized: '8765550105' }), k('b', { phone: '876-555-0105', phone_normalized: '8765550105' })]);
+    const out = await syncWooOrders(client, [order(5, 'completed', { billing: { first_name: 'X', email: 'nobody@x.com', phone: '8765550105' } })]);
+    expect(out.synced).toBe(1);
+    expect(out.contactsLinked).toBe(0);
+    expect(orders.get('5')).not.toHaveProperty('contact_id');
+    expect(contacts.length).toBe(2);
+    expect(log.contactUpdates).toEqual([]);
+  });
+  // Guards: email owner vs phone owner conflict resolved by silently preferring one.
+  it('saves the order UNLINKED when the billing email and phone belong to different contacts', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { client, orders, contacts } = fakeSupabase();
+    seedContacts(contacts, [k('a', { email: 'a@x.com' }), k('b', { phone: '8765550106', phone_normalized: '8765550106' })]);
+    await syncWooOrders(client, [order(6, 'completed', { billing: { first_name: 'X', email: 'a@x.com', phone: '8765550106' } })]);
+    expect(orders.get('6')).not.toHaveProperty('contact_id');
+    expect(contacts.length).toBe(2);
+  });
+  // Guards: re-sync / webhook replay re-pointing an already-linked order to a different customer.
+  it('NEVER reassigns an order already linked to a customer, even if its billing email now matches someone else', async () => {
+    const { client, orders, contacts } = fakeSupabase();
+    seedContacts(contacts, [k('original', { email: 'old@x.com' }), k('other', { email: 'ada6@example.com' })]);
+    orders.set('7', { woo_order_id: '7', contact_id: 'original', status: 'completed' });
+    const out = await syncWooOrders(client, [order(7)]); // billing email ada7@example.com
+    expect(out.synced).toBe(1);
+    expect(orders.get('7').contact_id).toBe('original');
+    const other = await syncWooOrders(client, [order(6)]);
+    expect(other.synced).toBe(1);
+    expect(orders.get('7').contact_id).toBe('original');
+  });
+  it('links a not-yet-linked order to the single matching contact', async () => {
+    const { client, orders, contacts } = fakeSupabase();
+    seedContacts(contacts, [k('a', { email: 'ada8@example.com' })]);
+    const out = await syncWooOrders(client, [order(8)]);
+    expect(out.contactsLinked).toBe(1);
+    expect(orders.get('8').contact_id).toBe('a');
   });
 });
