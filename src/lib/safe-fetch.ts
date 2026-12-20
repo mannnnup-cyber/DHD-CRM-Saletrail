@@ -1,4 +1,6 @@
 // WP-SEC-02: SSRF-safe HTML fetch for caller-influenced URLs (enrichment scraper).
+// WP-SEC-04: same guard, media variant (safeFetchMedia) for the WhatsApp mediaProxy, with one optional
+// owner-configured exact host:port exception (SafeFetchOptions.allowInternalHost) for an internal Evolution API.
 //
 // Policy (see docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md):
 //  - http/https only, port 80/443 only (an explicit other port is refused; real company sites
@@ -28,7 +30,14 @@ export type Resolver = (hostname: string) => Promise<ResolvedAddress[]>;
 export type TransportRequest = { url: URL; address: string; family: 4 | 6; headers: Record<string, string>; signal: AbortSignal };
 export type TransportResponse = { status: number; headers: Record<string, string | undefined>; body: AsyncIterable<Uint8Array>; destroy(): void };
 export type Transport = (req: TransportRequest) => Promise<TransportResponse>;
-export type SafeFetchOptions = { resolver?: Resolver; transport?: Transport; timeoutMs?: number; maxBytes?: number; maxRedirects?: number; headers?: Record<string, string> };
+export type SafeFetchOptions = { resolver?: Resolver; transport?: Transport; timeoutMs?: number; maxBytes?: number; maxRedirects?: number; headers?: Record<string, string>;
+  /** WP-SEC-04: exact owner-configured host+port that may bypass the port and private-address checks (and nothing else). */
+  allowInternalHost?: { hostname: string; port: number } };
+
+function effectivePort(url: URL): number { return url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80; }
+function isInternalException(url: URL, ex?: SafeFetchOptions['allowInternalHost']): boolean {
+  return !!ex && url.hostname.replace(/^\[|\]$/g, '').toLowerCase() === ex.hostname.toLowerCase() && effectivePort(url) === ex.port;
+}
 
 function v4ToInt(ip: string): number | null {
   const p = ip.split('.');
@@ -100,15 +109,17 @@ export function isPublicIp(ip: string): boolean {
 }
 
 /** Validate scheme/port/userinfo/host shape. Returns the parsed URL or throws. Does not resolve DNS. */
-export function validateUrlShape(raw: string): URL {
+export function validateUrlShape(raw: string, ex?: SafeFetchOptions['allowInternalHost']): URL {
   let url: URL;
   try { url = new URL(raw); } catch { throw new SafeFetchError('invalid-url'); }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new SafeFetchError('scheme');
   if (url.username || url.password) throw new SafeFetchError('userinfo');
-  if (url.port !== '' && url.port !== '80' && url.port !== '443') throw new SafeFetchError('port');
+  const exempt = isInternalException(url, ex);
+  if (!exempt && url.port !== '' && url.port !== '80' && url.port !== '443') throw new SafeFetchError('port');
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (!host) throw new SafeFetchError('host');
   // WHATWG URL has already canonicalised decimal/octal/hex/short IPv4 forms into dotted quads.
+  if (exempt) return url;
   if (net.isIP(host)) { if (!isPublicIp(host)) throw new SafeFetchError('private-literal'); }
   else {
     // Anything that still looks numeric but is not a canonical IP is refused rather than resolved.
@@ -147,36 +158,39 @@ export const defaultTransport: Transport = ({ url, address, family, headers, sig
   req.end();
 });
 
-async function resolvePublic(hostname: string, resolver: Resolver): Promise<ResolvedAddress> {
+async function resolvePublic(hostname: string, resolver: Resolver, exempt = false): Promise<ResolvedAddress> {
   const host = hostname.replace(/^\[|\]$/g, '');
   if (net.isIP(host)) return { address: host, family: net.isIP(host) };
   let rows: ResolvedAddress[];
   try { rows = await resolver(host); } catch { throw new SafeFetchError('dns'); }
   if (!Array.isArray(rows) || rows.length === 0) throw new SafeFetchError('dns-empty');
-  if (!rows.every(r => isPublicIp(r.address))) throw new SafeFetchError('non-public-address'); // ANY private answer rejects
+  if (!exempt && !rows.every(r => isPublicIp(r.address))) throw new SafeFetchError('non-public-address'); // ANY private answer rejects
   return rows[0];
 }
 
 const HTML_TYPE = /^(text\/html|application\/xhtml\+xml)\s*(;|$)/i;
+/** WP-SEC-04: media types the WhatsApp proxy may relay (image, audio, video, pdf). JSON/HTML/etc. are refused. */
+export const MEDIA_TYPE = /^(image|audio|video)\/[a-z0-9][a-z0-9!#$&^_.+-]*\s*(;|$)|^application\/pdf\s*(;|$)/i;
+export const SAFE_FETCH_MEDIA_DEFAULTS = { timeoutMs: 20000, maxBytes: 4_400_000, maxRedirects: 3 };
 
-/** Fetch an HTML page safely. Resolves to { url, html } or throws SafeFetchError (generic message). */
-export async function safeFetchHtml(rawUrl: string, opts: SafeFetchOptions = {}): Promise<{ url: string; html: string }> {
+async function safeFetchCore(rawUrl: string, opts: SafeFetchOptions, accept: string, typeOk: RegExp, defaults: { timeoutMs: number; maxBytes: number; maxRedirects: number }): Promise<{ url: string; body: Buffer; contentType: string }> {
   const resolver = opts.resolver ?? defaultResolver;
   const transport = opts.transport ?? defaultTransport;
-  const timeoutMs = opts.timeoutMs ?? SAFE_FETCH_DEFAULTS.timeoutMs;
-  const maxBytes = opts.maxBytes ?? SAFE_FETCH_DEFAULTS.maxBytes;
-  const maxRedirects = opts.maxRedirects ?? SAFE_FETCH_DEFAULTS.maxRedirects;
+  const timeoutMs = opts.timeoutMs ?? defaults.timeoutMs;
+  const maxBytes = opts.maxBytes ?? defaults.maxBytes;
+  const maxRedirects = opts.maxRedirects ?? defaults.maxRedirects;
+  const ex = opts.allowInternalHost;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, rej) => { timer = setTimeout(() => { controller.abort(); rej(new SafeFetchError('timeout')); }, timeoutMs); });
   const work = (async () => {
-    let url = validateUrlShape(rawUrl);
+    let url = validateUrlShape(rawUrl, ex);
     for (let hop = 0; ; hop++) {
-      const addr = await resolvePublic(url.hostname, resolver);
+      const addr = await resolvePublic(url.hostname, resolver, isInternalException(url, ex));
       let res: TransportResponse;
       try {
         res = await transport({ url, address: addr.address, family: addr.family === 6 ? 6 : 4, signal: controller.signal,
-          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', Accept: 'text/html,application/xhtml+xml', 'Accept-Encoding': 'identity', ...(opts.headers || {}) } });
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', Accept: accept, 'Accept-Encoding': 'identity', ...(opts.headers || {}) } });
       } catch (e) { if (e instanceof SafeFetchError) throw e; throw new SafeFetchError('transport'); }
       if ([301, 302, 303, 307, 308].includes(res.status)) {
         res.destroy();
@@ -186,11 +200,12 @@ export async function safeFetchHtml(rawUrl: string, opts: SafeFetchOptions = {})
         let next: URL;
         try { next = new URL(loc, url); } catch { throw new SafeFetchError('redirect-invalid'); }
         if (url.protocol === 'https:' && next.protocol === 'http:') throw new SafeFetchError('downgrade');
-        url = validateUrlShape(next.toString()); // full revalidation (scheme, port, userinfo, literal); DNS re-checked next loop
+        url = validateUrlShape(next.toString(), ex); // full revalidation (scheme, port, userinfo, literal); DNS re-checked next loop
         continue;
       }
       if (res.status < 200 || res.status >= 300) { res.destroy(); throw new SafeFetchError('status'); }
-      if (!HTML_TYPE.test(res.headers['content-type'] || '')) { res.destroy(); throw new SafeFetchError('content-type'); }
+      const contentType = res.headers['content-type'] || '';
+      if (!typeOk.test(contentType)) { res.destroy(); throw new SafeFetchError('content-type'); }
       const declared = Number(res.headers['content-length']);
       if (Number.isFinite(declared) && declared > maxBytes) { res.destroy(); throw new SafeFetchError('too-large'); }
       const chunks: Uint8Array[] = []; let total = 0;
@@ -201,11 +216,22 @@ export async function safeFetchHtml(rawUrl: string, opts: SafeFetchOptions = {})
           chunks.push(chunk);
         }
       } catch (e) { res.destroy(); if (e instanceof SafeFetchError) throw e; throw new SafeFetchError('body'); }
-      return { url: url.toString(), html: Buffer.concat(chunks.map(c => Buffer.from(c))).toString('utf8') };
+      return { url: url.toString(), body: Buffer.concat(chunks.map(c => Buffer.from(c))), contentType };
     }
   })();
   work.catch(() => {}); // avoid unhandled rejection if the deadline wins the race
   try { return await Promise.race([work, deadline]); }
   catch (e) { controller.abort(); throw e instanceof SafeFetchError ? e : new SafeFetchError('unexpected'); }
   finally { if (timer) clearTimeout(timer); }
+}
+
+/** Fetch an HTML page safely. Resolves to { url, html } or throws SafeFetchError (generic message). */
+export async function safeFetchHtml(rawUrl: string, opts: SafeFetchOptions = {}): Promise<{ url: string; html: string }> {
+  const r = await safeFetchCore(rawUrl, opts, 'text/html,application/xhtml+xml', HTML_TYPE, SAFE_FETCH_DEFAULTS);
+  return { url: r.url, html: r.body.toString('utf8') };
+}
+
+/** Fetch image/audio/video/pdf bytes safely (WhatsApp mediaProxy). Throws SafeFetchError (reason 'too-large' on cap). */
+export async function safeFetchMedia(rawUrl: string, opts: SafeFetchOptions = {}): Promise<{ url: string; body: Buffer; contentType: string }> {
+  return safeFetchCore(rawUrl, opts, 'image/*,audio/*,video/*,application/pdf', MEDIA_TYPE, SAFE_FETCH_MEDIA_DEFAULTS);
 }
