@@ -17,6 +17,7 @@ const NEEDLES = {
   outboxIndex: 'CREATE UNIQUE INDEX automation_outbox_idempotency ON public.automation_outbox (idempotency_key);',
   outboxConflict: ' ON CONFLICT (idempotency_key) DO NOTHING RETURNING id INTO v_id;',
   guardTrigger: 'CREATE TRIGGER automation_outbox_guard BEFORE INSERT OR UPDATE ON public.automation_outbox\n  FOR EACH ROW EXECUTE FUNCTION public.automation_outbox_guard();',
+  cancelCompare: "(to_jsonb(NEW) - 'status' - 'updated_at') IS NOT DISTINCT FROM (to_jsonb(OLD) - 'status' - 'updated_at')",
   payloadCap: "  IF octet_length(COALESCE(p_payload, '{}'::jsonb)::text) > 8192 THEN RAISE EXCEPTION 'payload too large'; END IF;\n",
   killCheck: "  IF EXISTS (SELECT 1 FROM public.automation_controls WHERE kill_switch) THEN\n    RETURN jsonb_build_object('outcome', 'killed');\n  END IF;\n",
 };
@@ -29,6 +30,7 @@ const MUTATION_DEFS: Record<string, () => string> = {
   noOutboxUnique: () => swap(swap(MIG, NEEDLES.outboxIndex, ''), NEEDLES.outboxConflict, ' RETURNING id INTO v_id;'),
   noKillCheck: () => swap(MIG, NEEDLES.killCheck, ''),
   noOutboxGuard: () => swap(MIG, NEEDLES.guardTrigger, ''),
+  weakCancelGuard: () => swap(MIG, NEEDLES.cancelCompare, 'NEW.claim_id = OLD.claim_id AND NEW.channel = OLD.channel AND NEW.payload = OLD.payload AND NEW.idempotency_key = OLD.idempotency_key'),
   noPayloadCap: () => swap(MIG, NEEDLES.payloadCap, ''),
 };
 // Built lazily so a stale needle fails only the one mutation test (on its assertion path), never the whole file.
@@ -188,6 +190,19 @@ describe.skipIf(!URL_)('automation claims/outbox under real multi-connection con
     expect((await psql(urlFor(db), `set role service_role; update automation_outbox set status='cancelled' where id='${id}';`)).code).toBe(0);
     expect((await psql(urlFor(db), `set role service_role; update automation_outbox set status='pending' where id='${id}';`)).code).not.toBe(0);
   }, 60000);
+  const cancelProbe = async (d: string, tag: string) => {
+    const mk = async (t: string) => { const c = await serial(d, claimSql(t)); return (await serial(d, enqSql(c.claimId, `${t}-k`))).outboxId as string; };
+    const a = await mk(`${tag}a`), b = await mk(`${tag}b`);
+    const upd = (id: string, set: string) => psql(urlFor(d), `set role service_role; update automation_outbox set status='cancelled', ${set} where id='${id}';`);
+    const changedSubject = await upd(a, `subject_id='other'`);
+    const changedRule = await upd(a, `subject_type='other'`);
+    const changedCreated = await upd(a, `created_at=created_at - interval '1 day'`);
+    const plain = await psql(urlFor(d), `set role service_role; update automation_outbox set status='cancelled', updated_at=now() where id='${b}';`);
+    return { changedSubjectOk: changedSubject.code === 0, changedTypeOk: changedRule.code === 0, changedCreatedOk: changedCreated.code === 0, plainOk: plain.code === 0 };
+  };
+  it('(12b) cancel must leave every other column unchanged; plain cancel accepted', async () => {
+    expect(await cancelProbe(db, 'c12b')).toEqual({ changedSubjectOk: false, changedTypeOk: false, changedCreatedOk: false, plainOk: true });
+  }, 60000);
   it('(13) payload cap: 8 KB accepted, over 8 KB rejected with no outbox row', async () => {
     const mk = (n: number) => `{"k":"${'x'.repeat(n)}"}`;
     const ok = await serial(db, claimSql('c13a')); const big = await serial(db, claimSql('c13b'));
@@ -232,6 +247,11 @@ describe.skipIf(!URL_)('automation claims/outbox under real multi-connection con
       const ctl = await outboxProbe(await fresh('none'), 'm'); expect(ctl).toMatchObject({ directInsertOk: false, sentOk: false, approvedOk: false });
       const m = await outboxProbe(await fresh('noOutboxGuard'), 'm'); console.log('noOutboxGuard', JSON.stringify(m));
       expect(m.directInsertOk || m.sentOk || m.approvedOk).toBe(true);
+    }, 120000);
+    it('weakening the cancel-branch column comparison is detected (cancel with changed subject_id succeeds)', async () => {
+      expect(await cancelProbe(await fresh('none'), 'm')).toMatchObject({ changedSubjectOk: false, plainOk: true });
+      const m = await cancelProbe(await fresh('weakCancelGuard'), 'm');
+      expect(m.changedSubjectOk || m.changedTypeOk || m.changedCreatedOk).toBe(true);
     }, 120000);
     it('removing the payload cap is detected (oversize payload enqueued)', async () => {
       const big = `{"k":"${'x'.repeat(9000)}"}`;

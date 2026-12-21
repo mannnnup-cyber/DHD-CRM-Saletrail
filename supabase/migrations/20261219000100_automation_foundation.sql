@@ -165,8 +165,9 @@ BEGIN
     END IF;
     RETURN NEW;
   END IF;
-  IF OLD.status = 'pending' AND NEW.status = 'cancelled' AND NEW.claim_id = OLD.claim_id AND NEW.channel = OLD.channel
-     AND NEW.payload = OLD.payload AND NEW.idempotency_key = OLD.idempotency_key THEN
+  -- Cancel branch: every column except status/updated_at must be unchanged (whole-row comparison, so columns added later are covered too).
+  IF OLD.status = 'pending' AND NEW.status = 'cancelled'
+     AND (to_jsonb(NEW) - 'status' - 'updated_at') IS NOT DISTINCT FROM (to_jsonb(OLD) - 'status' - 'updated_at') THEN
     RETURN NEW;
   END IF;
   RAISE EXCEPTION 'outbox rows may only be cancelled while pending; approval and sending are reserved';
