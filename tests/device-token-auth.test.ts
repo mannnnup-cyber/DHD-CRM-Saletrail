@@ -267,12 +267,12 @@ describe('token bookkeeping and secrecy', () => {
     for (const secret of [raw, revoked, 'Z'.repeat(43), hashDeviceToken(raw), hashDeviceToken(revoked), PHONE, OTHER]) expect(all).not.toContain(secret);
     expect(all).not.toMatch(/[0-9a-f]{64}/);
   });
-  it('getForwardStatus and sendForwardCommand are not device-gated (web SPA callers); scope guard', async () => {
+  it('getForwardStatus and sendForwardCommand are NOT part of the WP-SEC-05 device set (WP-SEC-06 gates them separately, never anonymously)', async () => {
     process.env.DEVICE_TOKEN_ENFORCE = 'true';
     const r = res();
     await whatsapp({ method: 'GET', query: { action: 'getForwardStatus' }, headers: {} } as any, r);
-    expect(r.code).toBe(200);
-    expect(logs.some(l => l.includes('[device-auth]'))).toBe(false);
+    expect(r.code).toBe(401);
+    expect(logs.some(l => l.includes('rejected unauthenticated device call'))).toBe(false);
   });
 });
 

@@ -64,7 +64,7 @@ export async function gateDeviceEndpoint(req: VercelRequest, res: VercelResponse
   if (isDeviceCredential(req)) {
     const v = await verifyDeviceToken(req);
     if (!v.ok) {
-      if (v.reason === 'unavailable') return fail(res, 503, 'Authentication is temporarily unavailable');
+      if ((v as { reason: string }).reason === 'unavailable') return fail(res, 503, 'Authentication is temporarily unavailable');
       console.warn(`[device-auth] rejected device credential action=${action}`);
       return fail(res, 401, 'Invalid device credential');
     }
