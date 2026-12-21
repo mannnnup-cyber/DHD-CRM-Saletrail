@@ -54,3 +54,7 @@ Mutation checks (each failed the suite, then reverted): enforce mode forced off 
 ## Review fixes (post Security/QA PASS at c7644b0)
 
 `getTranscript` ownership check for non-managers; `devicePhone` required at token creation. Tests: transcript ownership, missing/short/non-string phone rejected. Mutation checks: ownership check removed (1 failure), phone requirement relaxed to optional (1 failure).
+
+`getTranscript` duplicate robustness (PR #48 finding): ownership is resolved first from `audio_recordings` (user_id + call_id); the transcript is then read with `order(generated_at desc, id desc).limit(1).maybeSingle()` so duplicate `call_id` rows cannot error or cross users. Test: duplicate rows, ownership enforced, no error. Mutation check: reverting to `.single()` fails the duplicate test.
+
+Owner/schema question (no change made): nothing under `supabase/migrations` or `supabase/*.sql` defines `call_transcripts` or a unique constraint on `call_id` (table is not created in repo; only `COMPANION_APP_ROADMAP.md` sketches it, with `call_id` as a non-unique FK and no UNIQUE). The hosted schema should be checked read-only to confirm whether `call_transcripts.call_id` is unique. Any constraint or dedupe needs an owner-approved, non-destructive migration.

@@ -35,6 +35,19 @@ vi.mock('@supabase/supabase-js', () => {
   function builder(table: string): any {
     let op = 'select', payload: any, returning = false, head = false;
     const filters: ((r: any) => boolean)[] = [];
+    const orders: [string, boolean][] = [];
+    let lim: number | undefined;
+    // PostgREST semantics: .single()/.maybeSingle() error when more than one row comes back.
+    const one = (r: any) => {
+      let d = Array.isArray(r.data) ? [...r.data] : r.data;
+      if (Array.isArray(d)) {
+        for (const [c, asc] of [...orders].reverse()) d.sort((a: any, b: any) => ((a[c] ?? '') < (b[c] ?? '') ? -1 : (a[c] ?? '') > (b[c] ?? '') ? 1 : 0) * (asc ? 1 : -1));
+        if (lim !== undefined) d = d.slice(0, lim);
+        if (d.length > 1) return { data: null, error: { code: 'PGRST116', message: 'multiple rows' } };
+        d = d[0] ?? null;
+      }
+      return { data: d, error: null };
+    };
     const rows = () => (h.tables[table] ??= []);
     const run = () => {
       h.touched.push(table);
@@ -60,10 +73,12 @@ vi.mock('@supabase/supabase-js', () => {
       update: (v: any) => { op = 'update'; payload = v; return p; },
       upsert: () => { op = 'upsert'; return p; },
       eq: (c: string, v: any) => { filters.push(r => r[c] === v); return p; },
-      neq: () => p, ilike: () => p, gte: () => p, lte: () => p, or: () => p, order: () => p, limit: () => p,
+      neq: () => p, ilike: () => p, gte: () => p, lte: () => p, or: () => p,
+      order: (c: string, o?: any) => { orders.push([c, o?.ascending !== false]); return p; },
+      limit: (n: number) => { lim = n; return p; },
       is: (c: string, v: any) => { filters.push(r => (v === null ? r[c] == null : r[c] === v)); return p; },
-      maybeSingle: async () => { const r = run(); return { data: Array.isArray(r.data) ? r.data[0] ?? null : r.data, error: null }; },
-      single: async () => { const r = run(); return { data: Array.isArray(r.data) ? r.data[0] ?? null : r.data, error: null }; },
+      maybeSingle: async () => one(run()),
+      single: async () => one(run()),
       then: (ok: any, bad: any) => Promise.resolve().then(run).then(ok, bad),
     };
     return p;
@@ -307,6 +322,21 @@ describe('api/recordings non-device actions need a user session', () => {
     expect((await call('getTranscript', { call_id: 'c-missing' }, 'sess-rep')).code).toBe(404);
     expect((await call('getTranscript', { call_id: 'c-other' }, 'sess-manager')).payload.transcript.text).toBe('theirs');
     expect((await call('getTranscript', { call_id: 'c-other' }, 'sess-owner')).code).toBe(200);
+  });
+  it('getTranscript: duplicate call_id rows return the latest without error and ownership still holds', async () => {
+    h.tables.audio_recordings = [{ recording_id: 'r1', call_id: 'c-dup', user_id: 'u-rep' }, { recording_id: 'r2', call_id: 'c-dup-other', user_id: 'u-manager' }];
+    h.tables.call_transcripts = [
+      { id: 'a', call_id: 'c-dup', text: 'old', generated_at: '2026-01-01T00:00:00Z' },
+      { id: 'b', call_id: 'c-dup', text: 'new', generated_at: '2026-02-01T00:00:00Z' },
+      { id: 'c', call_id: 'c-dup-other', text: 'secret-1', generated_at: '2026-01-01T00:00:00Z' },
+      { id: 'd', call_id: 'c-dup-other', text: 'secret-2', generated_at: '2026-01-02T00:00:00Z' },
+    ];
+    const own = await call('getTranscript', { call_id: 'c-dup' }, 'sess-rep');
+    expect(own.code).toBe(200); expect(own.payload.transcript.text).toBe('new');
+    const other = await call('getTranscript', { call_id: 'c-dup-other' }, 'sess-rep');
+    expect(other.code).toBe(404); expect(JSON.stringify(other.payload)).not.toContain('secret');
+    const mgr = await call('getTranscript', { call_id: 'c-dup-other' }, 'sess-manager');
+    expect(mgr.code).toBe(200); expect(mgr.payload.transcript.text).toBe('secret-2');
   });
 });
 
