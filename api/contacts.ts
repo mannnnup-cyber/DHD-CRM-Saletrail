@@ -4,6 +4,7 @@ import * as cheerio from 'cheerio';
 import { editContact } from '../src/lib/contacts/edit-server.js';
 import { authenticateRequest, MANAGER_ROLES } from '../src/lib/api-auth.js';
 import { normalizePhone, resolveContactIdentity, searchPattern, type ResolveOutcome } from '../src/lib/contacts/identity.js';
+import { safeFetchHtml } from '../src/lib/safe-fetch.js';
 
 const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
 const _key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -482,12 +483,8 @@ async function scrapeWebsite(url: string): Promise<{ name?: string; email?: stri
   try {
     let targetUrl = url;
     if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) targetUrl = `https://${targetUrl}`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-    const response = await fetch(targetUrl, { signal: controller.signal, headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' } });
-    clearTimeout(timeoutId);
-    if (!response.ok) return null;
-    const html = await response.text();
+    // WP-SEC-02: SSRF-guarded fetch (public addresses only, pinned IP, bounded redirects/time/size).
+    const { html } = await safeFetchHtml(targetUrl);
     const $ = cheerio.load(html);
     const extractedData: any = {};
     extractedData.name = $('meta[property="og:site_name"]').attr('content') || $('meta[name="apple-mobile-web-app-title"]').attr('content') || $('h1').first().text()?.trim() || $('title').text()?.split('|')[0]?.trim() || undefined;
