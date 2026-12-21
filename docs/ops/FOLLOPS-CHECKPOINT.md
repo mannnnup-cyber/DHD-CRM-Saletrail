@@ -1,0 +1,52 @@
+# FollOps checkpoint (read this first when resuming)
+
+Updated: 2026-12-21 08:50 Bogota. Rules: work in small steps, update this file after each step, push work in progress, never leave uncommitted changes. Everything below is DRAFT and unmerged; nothing is deployed, migrated or enabled.
+
+## Owner-authorization boundary (hard stops, never done by development agents)
+Merge | deploy | apply hosted migrations | change credentials or hosted settings | enable any feature flag | send customer messages or publish social posts | real customer content to external providers | ad spend.
+
+## State of the work
+- Repo mannnnup-cyber/DHD-CRM-Saletrail, master baseline e0c4c55. Draft PRs #37 to #54 (see docs/ops/REVIEW-EVIDENCE-2026-12.md for exact heads and review evidence). Docs branch (PR #37) head 085c8d6 plus the docs commit that adds docs/ops/*.
+- Integration trial: branch integration/2026-12b at ba886f0 = master + #37..#54. tsc clean, 1538 tests pass (39 real-PG skipped in normal run; PG suites passed separately: importer 13/13, automation 26/26), build ok, 12 api files, browser smoke with mocked API passed (docs/ops/BROWSER-SMOKE-integration-2026-12b.md).
+- Companion apps (separate repos): branch feat/device-token-auth pushed as DEVELOPMENT branches only (never merged to master): dhd-crm-companion 5325e53, dhd-crm-calllogsync 0c9afde. Secret scan of both diffs clean. NOT compiled or tested (no Android SDK). master of both repos unchanged (companion e9ae1c2, calllogsync cc2b643).
+- Planned, not started: WP-SEC-06 (docs/work-packets/planning/WP-SEC-06-REMAINING-ANONYMOUS-DEVICE-ENDPOINTS.md): sendForwardCommand, getForwardStatus, getGSMCalls, getInsights are still anonymous. Companion app calls three of them with no credential.
+
+## Audit findings from the independent read-only release readiness audit (owner-side facts)
+- Supabase project (ref held by owner) is active on the Free plan; no recoverable backup has been verified.
+- Hosted WhatsApp inbox read-state migration is recorded as 20261021203508 while GitHub has 20261021172932. DO NOT rerun it blindly; reconcile the hosted migration history first.
+- CRON_SECRET production configuration is unverified.
+- Cron schedule is 09:00 UTC = 04:00 Jamaica time (earlier notes said 09:00 local; it is not).
+
+## Outstanding blockers (all owner-gated)
+1. Verified backup / upgrade plan for the Supabase project before any migration.
+2. Reconcile hosted vs GitHub migration history (above) before applying anything.
+3. Set CRON_SECRET in Vercel production, redeploy, verify a scheduled run, only then consider #42 (strict cron). Until then Run now and the cron route stay open when the secret is unset (lenient mode).
+4. Decisions: F4 phone-policy residuals; Studio pre-apply items (user-deletion FKs); automation subject_id retention or hashing; AI drafts model provider and data policy; refund storage for attribution; who may issue forwarding commands.
+5. Patched companion apps must be built, tested on a phone and installed before DEVICE_TOKEN_ENFORCE=true; WP-SEC-06 must ship with or before enforcement.
+6. Webhook signature verification (WhatsApp and WooCommerce) and a controlled Evolution 2.3.7 test message before WA_RECEIPTS_ENABLED=1.
+7. Each merge, deploy, migration and live publish separately authorised.
+
+## Feature flags (all default OFF; do not enable without owner authorisation)
+DEVICE_TOKEN_ENFORCE, WA_RECEIPTS_ENABLED, AUTOMATION_CLAIMS_ENABLED, FOLLOPS_AI_DRAFTS_ENABLED, SOCIAL_PUBLISHING_WRITES_ENABLED, SOCIAL_AI_ENABLED, WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION. Release order and migration apply order: docs/RELEASE-ORDER-2026-12.md.
+
+## Open non-blocking findings (see REVIEW-EVIDENCE doc)
+#45 missing 2001::/23 regression test and undocumented no-content-type rejection; #48 call_transcripts `.single()` on call_id; #50 WP doc test count; #52 outbox cancel guard does not compare other columns; #54 handle redaction after punctuation; #51 `limit(1)` on non-unique provider_message_id. Fixing any of them changes a reviewed head, so re-review the delta.
+
+## Review gaps still open
+QA has not independently re-reviewed the post-fix deltas of #48, #52, #54; security has not re-reviewed the #50 delta. Details in the evidence doc.
+
+## Recovery instructions (if the session or sandbox is lost)
+1. Everything is on GitHub. Code: draft PRs #37-#54 in mannnnup-cyber/DHD-CRM-Saletrail; integration trial branch integration/2026-12b. Companion apps: branch feat/device-token-auth in mannnnup-cyber/dhd-crm-companion and dhd-crm-calllogsync.
+2. Docs (runbook, evidence matrix, smoke note, release order, WP-SEC-06): branch docs/social-media-wacrm-roadmap-2026-12-13 under docs/ and docs/ops/.
+3. Local worktrees were /home/claude/wt-* (disposable). Recreate with `git worktree add` from the PR branch; fetch commit 544ac0ed669dd7a5e1a9eea99cbcf49f6d329916 if tests/settings-scope.test.ts fails on a shallow clone; node_modules symlinks are excluded from git.
+4. Verify any head with: npx tsc --noEmit; npx vitest run; npm run build; git diff --check; ls api/*.ts | grep -v test | wc -l (must be 12).
+5. Real-PG suites need FOLLOPS_TEST_PG_URL pointing at a throwaway local PostgreSQL 16 cluster; never point them at hosted Supabase.
+6. Commit trailers: Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> and Claude-Session line; no secrets in commits; use SUPABASE_SECRET_KEY not the legacy service-role key in new code.
+
+## Optional next development work (not owner-gated)
+Fix the open non-blocking findings with delta re-review; implement WP-SEC-06 once the owner answers its decisions; independent QA delta reviews for #48/#52/#54; rebuild integration branch if any PR head changes.
+
+## Step log (recent)
+- 2026-12-20 10:30 chunks 1-10 built; integration/2026-12b ba886f0 pushed.
+- 2026-12-21 00:20 #37 branch release doc refreshed (085c8d6).
+- 2026-12-21 08:50 audit follow-up: companion branches pushed (dev only), docs/ops added, delta reviews and QA for #45 done, browser smoke passed, WP-SEC-06 documented, evidence reconciled, checkpoint rewritten.
