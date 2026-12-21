@@ -72,3 +72,100 @@ A static assessment (2026-12-16) found that every action in `api/contacts.ts` an
 ## Still open after this release
 
 WP-SEC-01 completion (recordings, analyze, SSRF guard); `?secret=` cron query form to drop after cutover; legacy `SUPABASE_SERVICE_ROLE_KEY` fallback (owner decision); WP-OPS-01, WP-WA-01, WP-AUTO-01, attribution, guided conversations/AI drafts.
+
+---
+
+# Update 2026-12-20: second integration trial (`integration/2026-12b`) and PRs #44-#54
+
+Trial only: nothing merged to master, no PR for the trial branch, nothing deployed or applied. Branch `integration/2026-12b` = master `e0c4c55` + #37, #39, #42, #41, #38, #40, #43, #44, #45, #46, #47, #48, #49, #50, #51, #52, #53, #54 (all `--no-ff`, in that order). Note: #37's own copy of this doc on its PR branch is NOT updated; this file on the integration branch is the current one.
+
+## Additional branches
+
+| PR | Branch | Base | Purpose |
+|---|---|---|---|
+| #44 | `fix/api-auth-gating` | #41 | WP-SEC-01: session gate on contacts/crm/tasks, owner/manager for merge/migrate/enrichment/toggleRule, SPA sends tokens, no wildcard CORS |
+| #45 | `fix/scrape-ssrf-guard` | #44 | SSRF guard on the enrichment scraper (`src/lib/safe-fetch.ts`) |
+| #46 | `fix/analyze-auth` | #44 | `crm?target=analyze` gated (manager-only except getMetrics) |
+| #47 | `fix/media-proxy-ssrf` | #45 | WhatsApp media proxy SSRF guard (reuses safe-fetch) |
+| #48 | `feat/device-token` | #47 | WP-SEC-05 device tokens for the Android companion (`api/recordings.ts`, whatsapp device actions) |
+| #49 | `fix/run-now-session-auth` | #48 | Settings "Run now": automation run accepts cron proof OR owner/manager session |
+| #50 | `feat/ops-response-time` | master | WP-OPS-01 read-only response-time metrics (`crm?target=ops&action=responseTimes`) |
+| #51 | `feat/wa-receipts` | master | WP-WA-01 delivery/read receipts |
+| #52 | `feat/automation-foundation` | master | WP-AUTO-01 claims/outbox foundation (flag-gated) |
+| #53 | `feat/marketing-attribution` | master | WP-SOCIAL-04 attribution report |
+| #54 | `feat/guided-ai-drafts` | master | WP-AI-01 guided AI reply drafts (human-approved, flag-gated) |
+
+## Dependencies and stacking
+
+- Chain: #41 -> #44 -> (#45, #46); #45 -> #47 -> #48 -> #49. GitHub retargets each to master as its base merges; merge strictly in this order.
+- #44 also depends on #41 (identity resolver, contacts API). #42 depends on #39.
+- #50-#54 are master-based and independent of each other in behaviour, but all touch the docs files and several share hot files (see resolutions).
+- #49 and #42 interact: see resolution below (cron proof is strict; session alternative added).
+
+## Migrations in apply order (none applied anywhere; explicit manual apply only)
+
+1. `20261018000100_brightbean_content_studio.sql` (#38)
+2. `20261021172932_whatsapp_inbox_read_state.sql` (master, already merged; apply status to be confirmed)
+3. `20261213000100_social_content_pack_import.sql` (#40)
+4. `20261217000100_device_tokens.sql` (#48)
+5. `20261218000000_whatsapp_delivery_status.sql` (#51)
+6. `20261219000100_automation_foundation.sql` (#52)
+7. `20261220000000_ai_reply_drafts.sql` (#54)
+
+No duplicate timestamps. #50 and #53 add no migration. Back up first (owner action 2).
+
+## Environment flags (all default OFF / safe unless noted)
+
+| Flag | Default | Effect |
+|---|---|---|
+| `CRON_SECRET` | unset | Required before strict cron (#42) or the scheduled run returns 401/503 |
+| `DEVICE_TOKEN_ENFORCE` | unset = log-only | `true` makes the Android companion token mandatory on recordings/device actions (#48). Enable only after the companion sends tokens |
+| `WA_RECEIPTS_ENABLED` | unset = off | `1` processes WhatsApp ack events (#51); needs migration 5 |
+| `AUTOMATION_CLAIMS_ENABLED` | unset = off | `true` enables run claims/outbox (#52); needs migration 6 |
+| `FOLLOPS_AI_DRAFTS_ENABLED` | unset = off | enables AI draft actions (#54); needs migration 7 and provider approval |
+| `WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION` | unset = false | `true` lets the media proxy reach the configured internal Evolution host (#47); keep off unless Evolution is on a private address |
+| `SOCIAL_PUBLISHING_WRITES_ENABLED` | unset = off | provider writes (#38/#43); only after UAT |
+| `SOCIAL_AI_ENABLED` | unset = off | Studio AI suggestions; only after provider/data-use approval |
+
+## Owner actions in order
+
+1. Verified Supabase backup / native Postgres connection.
+2. Set `CRON_SECRET` in Production, redeploy, verify one scheduled 09:00 run (200).
+3. Ship #37, #39, #41, then #44 (session gate). Confirm the SPA and the Android companion still work (companion: see step 6 before #48 enforcement).
+4. Ship #45, #46, #47 (security fixes; behaviour only tighter). If Evolution runs on an internal address, decide `WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION`.
+5. Ship #42 (strict cron) once step 2 is verified.
+6. Ship #48 with `DEVICE_TOKEN_ENFORCE` unset (log-only); apply migration 4; issue device tokens; update the companion; only then set `DEVICE_TOKEN_ENFORCE=true`. Then #49.
+7. #38, #40, #43 (inert until migrations 1 and 3); #50, #53 any time.
+8. #51, #52, #54: merge flags-off; apply the respective migration before turning each flag on.
+9. Decide F4 phone-policy residuals; pre-apply items in `docs/BRIGHTBEAN-CONTENT-STUDIO-DELIVERY.md`.
+
+## Safe to merge with flags off
+
+#37 (docs), #39, #41, #44, #45, #46, #47 (tighter auth/SSRF; check the clients still authenticate), #48 (log-only), #50 (read-only), #53 (read-only report), #51/#52/#54 (flags off, migrations not needed), #38/#40/#43 (fail closed without migrations). Not safe before the owner action: #42 (needs `CRON_SECRET` verified), #49 only after #48. #44 is behaviour-changing: unauthenticated callers (including any companion call to `crm?target=analyze`) now get 401/403.
+
+## Integration conflict resolutions (trial 2)
+
+- docs/context/CHANGELOG.md (#39): union of both entries
+- #42 docs-union: docs/context/CHANGELOG.md
+- #41 docs-union: docs/context/TASK_BOARD.md
+- #38 docs-union: docs/context/CHANGELOG.md docs/context/TASK_BOARD.md
+- #40 docs-union: docs/context/CHANGELOG.md docs/context/TASK_BOARD.md
+- #43 docs-union: docs/context/CHANGELOG.md docs/context/TASK_BOARD.md
+- api/crm.ts (#44): imports - kept both verifyCron (#42) and authenticateRequest/MANAGER_ROLES (#44); docs/context/TASK_BOARD.md union
+- #45 docs-union: docs/context/TASK_BOARD.md
+- api/crm.ts (#46): imports merged: verifyCron + authenticateRequest, MANAGER_ROLES, type ApiCaller; FILE_MAP/TASK_BOARD union
+- #47 docs-union: docs/context/TASK_BOARD.md
+- #48 docs-union: docs/context/TASK_BOARD.md docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md
+- api/crm.ts (#49): gate combined: strict verifyCron (#42) OR manager session (#49 run-now); analyze stays manager-only (#46) instead of #49's open analyze; imports union; TASK_BOARD union
+- api/crm.ts (#50): imports union (+handleResponseTimes); CHANGELOG/FILE_MAP union
+- tests/provider-redaction-runtime.test.ts (#51): sources list union (identity, auth modules, receipts.ts); CHANGELOG/TASK_BOARD union
+- api/crm.ts (#52): imports union (+guardAutomationRun/finishRun/windowKey); CHANGELOG/FILE_MAP union
+- tests/social-runtime.test.ts (#53): source list union (publishing/* glob + attribution report/index); CHANGELOG/TASK_BOARD union
+- api/whatsapp.ts (#54): imports union (device-auth, device-token admin, ai-drafts); tests/provider-redaction-runtime.test.ts (#54): sources union (safe-fetch + ai-drafts files + prior); CHANGELOG/FILE_MAP/SECURITY/TASK_BOARD union
+- tests/api-auth-gating.test.ts: added matrix entry for crm ops/responseTimes (#50 route vs #44 matrix guard); tests/crm-automation-auth.test.ts: unauth now falls to session gate (401 'Authentication required' / 503 unconfigured) and unknown automation action needs session (401) — #42 strict cron expectations adapted to #44/#49 combined gate
+
+Rules applied: docs by union; imports in `api/crm.ts` and `api/whatsapp.ts` kept from both sides; `tests/provider-redaction-runtime.test.ts` and `tests/social-runtime.test.ts` source lists are unions (the settings-scope test list needed no change). api/*.ts remains 12 non-test files; migration timestamps strictly ordered and unique.
+
+## Evidence (local, 2026-12-20)
+
+`tsc --noEmit` clean; full vitest 1538 passed, 39 skipped (the 39 are the two real-PG suites); `npm run build` passes; real PostgreSQL 16 on a throwaway cluster (deleted afterwards): importer 13/13 and automation 26/26 pass with `FOLLOPS_TEST_PG_URL`. `git diff --check` reports only trailing-whitespace/blank-EOF in docs and content files already present on source branches. Secret scan of added lines: no hits. Not covered: browser tests, hosted Supabase, real provider traffic.
