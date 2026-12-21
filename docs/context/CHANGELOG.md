@@ -2,6 +2,12 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-18 — WP-WA-01 delivery/read receipts, gated and unapplied (branch `feat/wa-receipts`)
+
+- Pure monotonic receipt reducer, Evolution `messages.update` parser (source-verified shape, live 2.3.7 not observed), compare-and-set apply, additive unapplied migration, flag `WA_RECEIPTS_ENABLED` (off by default). `api/whatsapp.ts`: one guarded block; webhook callback unchanged. Details and limitations: `docs/work-packets/active/WP-WA-01.md`. Webhook signature verification still open.
+
+---
+
 ## 2026-12-10 — Re-link phone for a connected-but-silent WhatsApp session (branch `feat/whatsapp-relink`)
 
 - **Evidence:** Evolution reported `open` and the CRM webhook was healthy (Supabase inserts returned 201), but no `messages.upsert` events arrived for hours (newest stored message stuck on Dec 9). Redeploying Evolution reconnected it but replayed only a few old messages, so the session was stale. The old amber button only re-registered the webhook, and Reconnect just closed because the state was `open`.
