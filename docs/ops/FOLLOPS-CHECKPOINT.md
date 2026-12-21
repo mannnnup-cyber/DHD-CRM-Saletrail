@@ -2,6 +2,8 @@
 
 Updated: 2026-12-21 08:50 Bogota. Rules: work in small steps, update this file after each step, push work in progress, never leave uncommitted changes. Everything below is DRAFT and unmerged; nothing is deployed, migrated or enabled.
 
+## OWNER DECISION 2026-12-21: full backup requirement temporarily waived (testing phase). Preserve settings, integrations, customer records, associations. NO destructive migrations. Recorded in docs/ops/OWNER-DECISIONS-2026-12.md (docs branch head 1aeb94d). Does not authorize any merge/deploy/migration/flag.
+
 ## Owner-authorization boundary (hard stops, never done by development agents)
 Merge | deploy | apply hosted migrations | change credentials or hosted settings | enable any feature flag | send customer messages or publish social posts | real customer content to external providers | ad spend.
 
@@ -50,3 +52,10 @@ Fix the open non-blocking findings with delta re-review; implement WP-SEC-06 onc
 - 2026-12-20 10:30 chunks 1-10 built; integration/2026-12b ba886f0 pushed.
 - 2026-12-21 00:20 #37 branch release doc refreshed (085c8d6).
 - 2026-12-21 08:50 audit follow-up: companion branches pushed (dev only), docs/ops added, delta reviews and QA for #45 done, browser smoke passed, WP-SEC-06 documented, evidence reconciled, checkpoint rewritten.
+- 2026-12-21 01:20 owner's 8-step instruction received. Step 1 DONE (OWNER-DECISIONS doc pushed, 1aeb94d). Step 3 fix agents were launched but ALL were cut off immediately by the 5-hour limit (resets 5:10am Bogota); verify with git log that NO fix commits landed before resuming. Resumable agent ids: #45 a9f2e1cad97e7367f, #48 a73fa35294b4f0491, #50 a49b85ca1e196baea, #51 ac632817ddd13d117, #52 a1807492f5c4c63d2, #54 a7807dafe25422b40 (or start fresh).
+## REMAINING PLAN (owner's steps 2-8), in order
+ A. Fix six findings: #45 add 2001::/23 regression test + document no-content-type rejection (wt-ssrf); #48 getTranscript robust to duplicate call_id (wt-device); #50 WP doc test count 19->22 (wt-ops01); #51 provider_message_id duplicate-safe update + count-only error logging (wt-wa01); #52 outbox cancel guard compares all other columns, additive only (wt-auto01); #54 handle redaction boundary after punctuation (wt-ai01). Push each (no force).
+ B. Independent reviews: QA delta #48 (c7644b0..), #52 (819bc01..), #54 (6f7f850..); security delta #50 (5af6064..); plus independent review of every fix above (security+QA as appropriate), at exact heads.
+ C. WP-SEC-06 on new branch feat/device-endpoints from #49 head ad277dc (worktree wt-sec06): gate sendForwardCommand (owner/manager session or authorized device token bound to phone), getForwardStatus, getGSMCalls, getInsights per docs/work-packets/planning/WP-SEC-06-*.md; patch companion branches feat/device-token-auth (companion 5325e53, calllogsync 0c9afde) to send token on getForwardStatus/getInsights/sendForwardCommand; SPA Settings/CallLogs send authHeaders; security+QA review; draft PR stacked on #49.
+ D. New integration branch integration/2026-12c with all current heads (+WP-SEC-06), rerun tsc/vitest/build/real-PG suites/mocked browser smoke (smoke script in scratchpad smoke/ and docs/ops note).
+ E. Docs on docs branch (docs/ops/): MIGRATION-SAFETY-MATRIX-2026-12.md (every migration: tables, settings dependencies, destructive ops (expect none), prerequisites, rollback limits under the backup waiver); MIGRATION-HISTORY-RECONCILIATION-20261021.md (READ-ONLY strategy 20261021203508 hosted vs 20261021172932 GitHub: queries for owner to run, decision tree, never rerun blindly); SECURITY-RELEASE-CANDIDATE-1.md (exact commit hashes of every PR and integration head, verification steps after deploy, rollback instructions incl. flags off, revert order, limits of rollback without backup). Update checkpoint. Stop at release authorization boundary.
