@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { applyReceipts, parseReceiptEvents, reduceStatus, type ReceiptStatus } from './receipts';
 
 const evt = (data: any, event = 'messages.update') => ({ event, instance: 'i', data });
@@ -83,7 +83,7 @@ describe('applyReceipts', () => {
   it('matches by provider message id and updates', async () => {
     const rows = [row(), row({ id: 'u2', provider_message_id: 'OTHER' })];
     const { sb } = fakeDb(rows);
-    expect(await applyReceipts(sb, [{ providerMessageId: 'ABC', status: 'delivered' }])).toEqual({ applied: 1, unmatched: 0, failed: 0 });
+    expect(await applyReceipts(sb, [{ providerMessageId: 'ABC', status: 'delivered' }])).toEqual({ applied: 1, unmatched: 0, failed: 0, ambiguous: 0 });
     expect(rows[0].delivery_status).toBe('delivered'); expect(rows[1].delivery_status).toBeNull();
   });
   it('is idempotent and never downgrades stored rows', async () => {
@@ -94,7 +94,7 @@ describe('applyReceipts', () => {
   });
   it('reports unmatched ids and ignores inbound/other-provider rows', async () => {
     const { sb } = fakeDb([row({ direction: 'inbound' }), row({ id: 'u3', provider: 'greenapi' })]);
-    expect(await applyReceipts(sb, [{ providerMessageId: 'ABC', status: 'read' }])).toEqual({ applied: 0, unmatched: 1, failed: 0 });
+    expect(await applyReceipts(sb, [{ providerMessageId: 'ABC', status: 'read' }])).toEqual({ applied: 0, unmatched: 1, failed: 0, ambiguous: 0 });
   });
   it('compare-and-set: a concurrent higher status is not overwritten', async () => {
     const rows = [row({ delivery_status: 'sent' })];
@@ -104,6 +104,25 @@ describe('applyReceipts', () => {
   });
   it('does not throw on database errors (e.g. migration not applied)', async () => {
     const { sb } = fakeDb([row()], { selectError: true });
-    expect(await applyReceipts(sb, [{ providerMessageId: 'ABC', status: 'read' }])).toEqual({ applied: 0, unmatched: 0, failed: 1 });
+    expect(await applyReceipts(sb, [{ providerMessageId: 'ABC', status: 'read' }])).toEqual({ applied: 0, unmatched: 0, failed: 1, ambiguous: 0 });
+  });
+  it('skips the update when provider_message_id matches more than one row', async () => {
+    const rows = [row({ id: 'u1' }), row({ id: 'u2' })];
+    const { sb, calls } = fakeDb(rows);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = await applyReceipts(sb, [{ providerMessageId: 'ABC', status: 'read' }]);
+    expect(r).toEqual({ applied: 0, unmatched: 0, failed: 0, ambiguous: 1 });
+    expect(rows.every(x => x.delivery_status === null)).toBe(true);
+    expect(calls.some(c => c.op === 'update')).toBe(false);
+    warn.mockRestore();
+  });
+  it('logs count/code-only lines with no ids, phones or payload', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await applyReceipts(fakeDb([row({ id: 'SECRET-UUID', provider_message_id: 'MSGID123' }), row({ id: 'x2', provider_message_id: 'MSGID123' })]).sb, [{ providerMessageId: 'MSGID123', status: 'read' }]);
+    await applyReceipts(fakeDb([row()], { selectError: true }).sb, [{ providerMessageId: 'MSGID123', status: 'read' }]);
+    const out = warn.mock.calls.map(c => c.join(' ')).join('\n');
+    expect(out).toContain('[wa-receipts]');
+    expect(out).not.toMatch(/MSGID123|SECRET-UUID|1876|s\.whatsapp/);
+    warn.mockRestore();
   });
 });

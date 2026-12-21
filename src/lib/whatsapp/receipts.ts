@@ -60,26 +60,33 @@ export function reduceStatus(current: unknown, incoming: ReceiptStatus): { statu
 }
 
 /** Apply receipts through a Supabase client with compare-and-set; never throws. */
-export async function applyReceipts(sb: any, events: ReceiptEvent[]): Promise<{ applied: number; unmatched: number; failed: number }> {
-  const result = { applied: 0, unmatched: 0, failed: 0 };
+export async function applyReceipts(sb: any, events: ReceiptEvent[]): Promise<{ applied: number; unmatched: number; failed: number; ambiguous: number }> {
+  const result = { applied: 0, unmatched: 0, failed: 0, ambiguous: 0 };
+  const codes = new Set<string>();
+  const note = (e: any) => { const c = e && typeof e.code === 'string' && /^[A-Za-z0-9_]{1,16}$/.test(e.code) ? e.code : 'unknown'; codes.add(c); };
   for (const ev of events) {
     try {
       let done = false;
       for (let attempt = 0; attempt < 3 && !done; attempt++) {
         const { data, error } = await sb.from('whatsapp_messages').select('id, delivery_status')
-          .eq('provider', 'evolution').eq('direction', 'outbound').eq('provider_message_id', ev.providerMessageId).limit(1);
-        if (error) { result.failed++; done = true; break; }
-        const row = data?.[0];
+          .eq('provider', 'evolution').eq('direction', 'outbound').eq('provider_message_id', ev.providerMessageId).limit(5);
+        if (error) { note(error); result.failed++; done = true; break; }
+        const candidates = Array.isArray(data) ? data : [];
+        // provider_message_id is not known to be unique: never update an arbitrary row.
+        if (candidates.length > 1) { result.ambiguous++; done = true; break; }
+        const row = candidates[0];
         if (!row) { result.unmatched++; done = true; break; }
         const next = reduceStatus(row.delivery_status, ev.status);
         if (!next.changed || !next.status) { done = true; break; }
         let q = sb.from('whatsapp_messages').update({ delivery_status: next.status, delivery_status_at: new Date().toISOString() }).eq('id', row.id);
         q = row.delivery_status == null ? q.is('delivery_status', null) : q.eq('delivery_status', row.delivery_status);
         const { data: updated, error: updateError } = await q.select('id');
-        if (updateError) { result.failed++; done = true; break; }
+        if (updateError) { note(updateError); result.failed++; done = true; break; }
         if (updated?.length) { result.applied++; done = true; }
       }
-    } catch { result.failed++; }
+    } catch (e) { note(e); result.failed++; }
   }
+  // Count/code-only diagnostics: never ids, phone numbers or payload.
+  if (result.failed || result.ambiguous) console.warn(`[wa-receipts] failed=${result.failed} ambiguous=${result.ambiguous} codes=${[...codes].join(',') || 'none'}`);
   return result;
 }
