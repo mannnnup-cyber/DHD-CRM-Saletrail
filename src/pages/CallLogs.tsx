@@ -175,7 +175,7 @@ const CallLogs: React.FC = () => {
         ...(repFilter  !== 'all'  ? { rep:  repFilter  } : {}),
         ...(dateFilter !== 'all'  ? { date: dateFilter } : {}),
       });
-      const res  = await fetch(`/api/whatsapp?${params}`);
+      const res  = await fetch(`/api/whatsapp?${params}`, { headers: authHeaders() });
       const data = await res.json();
       if (data.success) {
         setGsmCalls(prev => reset ? (data.calls || []) : [...prev, ...(data.calls || [])]);
