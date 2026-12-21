@@ -52,7 +52,7 @@ export function redact(input: string, opts: RedactOptions = {}): string {
   t = t.replace(/\b(my name is|mi name is|mi name|my name|call me|i am|i'm|im|this is|name:)\s+([\p{L}'-]+)(?:\s+[\p{L}'-]+)?/giu, (m, k, w) => (/^(i am|i'm|im|this is)$/i.test(k) && NOT_NAMES.has(String(w).toLowerCase()) ? m : `${k} [NAME]`));
   t = t.replace(/\b(hi|hello|hey|dear|thanks|thank you|regards|cheers),?\s+([\p{L}'-]+)(?:\s+[\p{L}'-]+)?/giu, (m, k, w) => (GREETING_SKIP.has(String(w).toLowerCase()) || !/^\p{Lu}/u.test(String(w)) ? m : `${k} [NAME]`));
   // Social handles
-  t = t.replace(/(^|[\s(])@[\w.]{2,}/g, '$1[HANDLE]');
+  t = t.replace(/(?<!@)@[\w.]{2,}/g, '[HANDLE]');
   // Known names (contact / staff) wherever they appear
   for (const n of opts.knownNames ?? []) {
     for (const part of normalizeText(String(n)).split(/\s+/).filter((p) => p.length >= 2)) {
@@ -75,6 +75,6 @@ export function containsResidualPii(text: string): boolean {
     || /\b[a-z0-9-]+\.(?:com|net|org|co|io|jm|me|ly|biz|info)\b/i.test(t)
     || /\b(?:lot|unit|apt|apartment|suite|flat|house)\s*#?\s*\d/i.test(t)
     || /\b(my name is|mi name is|mi name|call me)\s+(?!\[NAME\])\p{L}/iu.test(t)
-    || /(^|[\s(])@\w/.test(t)
+    || /@\w/.test(t)
     || new RegExp(`\\b${TOWNS}\\b`, 'i').test(t);
 }

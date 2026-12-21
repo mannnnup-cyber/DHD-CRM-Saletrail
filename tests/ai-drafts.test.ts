@@ -236,3 +236,23 @@ describe('format-character and handle evasions', () => {
     expect(spy).toHaveBeenLastCalledWith('c', null);
   });
 });
+
+describe('handle boundary forms', () => {
+  const forms = ['hi,@bob', 'ping :@bob', 'say "@bob"', 'see (@bob)', 'by@bob', 'x\u2014@bob_k', '@bob'];
+  it('redacts handles after punctuation or word chars', () => {
+    for (const f of forms) {
+      const out = redact(f);
+      expect(out).not.toMatch(/bob/);
+      expect(out).toContain('[HANDLE]');
+      expect(containsResidualPii(out)).toBe(false);
+    }
+  });
+  it('tripwire flags unredacted handles in all forms (fail closed)', () => {
+    for (const f of forms) expect(containsResidualPii(f)).toBe(true);
+  });
+  it('emails still handled by the email rule, not as handles', () => {
+    const out = redact('mail bob@example.com now');
+    expect(out).toContain('[EMAIL]');
+    expect(out).not.toContain('[HANDLE]');
+  });
+});
