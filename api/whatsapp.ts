@@ -7,6 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import {isWhatsAppSettingsAction,settingsOwner,whatsappSettingsMethods,settingsFailure} from '../src/lib/settings/server.js';
 import {projectSetting,providerOrigin,SETTINGS_MASK} from '../src/lib/settings/projection.js';
 import { handleWhatsAppInbox } from '../src/lib/whatsapp/inbox-server.js';
+import { isAiDraftAction, handleAiDrafts, productionDeps as aiDraftDeps } from '../src/lib/ai-drafts/server.js';
 import { safeInstanceName, normalizePairingNumber, readConnectionState, readConnectPayload } from '../src/lib/whatsapp/reconnect-server.js';
 
 function normalizePhone(raw: string): string {
@@ -153,6 +154,7 @@ async function setSetting(key: string, value: string): Promise<boolean> {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (isAiDraftAction(req.query.action)) return handleAiDrafts(req, res, aiDraftDeps());
   if (['phoneLabels', 'phoneAssignments', 'phoneLabelChange', 'inboxUnread', 'inboxSeen'].includes(String(req.query.action))) return handleWhatsAppInbox(req, res);
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');

@@ -88,6 +88,7 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
     { "file": "api/woocommerce-webhook.ts", "purpose": "Dedicated WooCommerce webhook receiver: raw-body HMAC verification (bodyParser disabled), save-time ping ack, order.created/order.updated upsert into woo_orders", "envVariables": ["WC_WEBHOOK_SECRET"], "dependsOn": ["src/lib/webhook-security.ts", "src/lib/woocommerce/persist.ts"], "risk": "Public endpoint — fail-closed HMAC; security-sensitive" },
     { "file": "src/lib/woocommerce/orders.ts", "purpose": "Pure WooCommerce helpers: store-URL normalisation, order→woo_orders row mapping, status fallback, REST failure classification (key vs permission vs firewall)", "risk": "Low — no I/O" },
     { "file": "src/lib/woocommerce/persist.ts", "purpose": "Server-side contact resolution, woo_orders upsert with CHECK-constraint status fallback, per-contact stats refresh, time-budgeted batch sync", "risk": "Writes contacts and woo_orders using the server Supabase client passed in by callers" },
+    { "file": "api/whatsapp.ts (AI draft actions)", "purpose": "Delegates aiDraftCreate/aiDraftList/aiDraftEdit/aiDraftApprove/aiDraftReject to src/lib/ai-drafts/server.ts. DRAFT ONLY: approval records approver + exact text; nothing is sent.", "envVariables": ["FOLLOPS_AI_DRAFTS_ENABLED (must equal \"true\"; default off)"], "risk": "Model provider is an external integration; none wired. Owner-gated." },
     { "file": "api/social.ts", "purpose": "BrightBean Studio REST API proxy: social media accounts, workspace status, per-account analytics", "actions": ["status (default)", "accounts", "analytics"], "envVariables": ["BRIGHTBEAN_API_KEY", "BRIGHTBEAN_API_URL (optional, defaults to https://studio.brightbean.xyz/api/v1)"], "note": "API key is read from the app_settings table (setting_key BRIGHTBEAN_API_KEY, password type — masked in the Settings UI) with the env var as fallback; DB wins over env. Returns { success: true, configured: false } when no key is set so the UI can show the setup guide." },
     { "file": "api/settings.ts", "purpose": "Read/write app_settings table; masks password-type settings on read", "envVariables": ["SUPABASE_PROJECT_URL", "SUPABASE_ANON_KEY"], "risk": "Handles secret storage and masking — never return raw password values" },
     { "file": "api/email.ts", "purpose": "All email actions authenticated. inbox is read-only with owner/manager shared access or verified rep contact assignment. Legacy management actions owner/manager only with explicit mutation methods.", "dependsOn": ["src/lib/inbox/email-server.ts", "src/lib/inbox/email.ts", "src/lib/inbox/normalize-email.ts"], "risk": "Email credentials, message privacy, IMAP library behavior" },
@@ -95,6 +96,9 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
     { "file": "api/recordings.ts", "purpose": "Call recording settings and management" }
   ],
   "libraries": [
+    { "file": "src/lib/guided/flow.ts", "purpose": "Pure deterministic guided-conversation state machine (quote intake pilot); suggests text/quick replies only, never sends" },
+    { "file": "src/lib/ai-drafts/*.ts", "purpose": "Pure libs: redact (PII removal before any model call), ground (staff snippet retrieval), draft (injected model client, handoff when ungrounded), approval (pending/approved text-bound), config (flag), server (authenticated action handler)" },
+    { "file": "supabase/migrations/20261220000000_ai_reply_drafts.sql", "purpose": "Additive ai_reply_drafts table, RLS on/no policies. NOT APPLIED; owner-gated." },
     { "file": "src/lib/supabase.ts", "purpose": "Supabase client, database types, db helper methods. Browser client falls back to {} if env vars missing.", "envVariables": ["VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY"], "warning": "Never call supabase.from() directly from page components. All Supabase queries must go through /api/* endpoints or use DataContext which wraps with .catch(() => [])." },
     { "file": "src/lib/supabase-service.ts", "purpose": "Additional Supabase service layer" },
     { "file": "src/lib/auth.ts", "purpose": "getAccessToken()/authHeaders() - reads persisted Supabase access token (localStorage dhd_auth) for Authorization: Bearer headers on authenticated API calls" },
@@ -165,6 +169,7 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
       { "key": "GREENAPI_TOKEN", "purpose": "Green API authentication token" },
       { "key": "EVOLUTION_API_URL", "purpose": "Evolution API server URL (Railway)" },
       { "key": "EVOLUTION_API_KEY", "purpose": "Evolution API authentication key" },
+      { "key": "FOLLOPS_AI_DRAFTS_ENABLED", "purpose": "AI reply drafting flag; only the exact string true enables; default off; stays off until owner approves" },
       { "key": "BRIGHTBEAN_API_KEY", "purpose": "BrightBean Studio API key (bb_studio_..., workspace-scoped) for social media module" },
       { "key": "BRIGHTBEAN_API_URL", "purpose": "BrightBean Studio API base URL (optional; defaults to https://studio.brightbean.xyz/api/v1)" },
       { "key": "IMAP_HOST", "purpose": "Email server host" },

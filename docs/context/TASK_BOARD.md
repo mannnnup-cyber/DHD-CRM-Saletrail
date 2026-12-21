@@ -1,5 +1,9 @@
 # Task Board — FollOps
 
+## Guided flows + AI reply drafts (WP-FLOW-01 / WP-AI-01) — 2026-12-20
+
+Review: libraries, authenticated draft actions and tests implemented locally on `feat/guided-ai-drafts`. Feature OFF by default; no model provider wired; migration not applied; not deployed. Owner decisions pending: model/provider and data policy, snippet content, flow wording, migration apply. Real customer content to a provider remains owner-gated.
+
 ## WooCommerce webhook/auth repair — 2026-12-06
 
 Review: strict non-writing WooCommerce setup ping, raw HMAC, fresh owner/manager API access and authenticated UI implemented locally. Full642 tests, TypeScript and build PASS; independent review tracked in `docs/WOOCOMMERCE-WEBHOOK-AUTH-REPAIR.md`. Not pushed or deployed. Hosting Cloudflare403 remains externally blocked; real order sync requires automation/backfill approval. No hosted data or settings changed.
