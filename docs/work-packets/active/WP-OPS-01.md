@@ -38,7 +38,7 @@ Measure first-response time, response time and assignment delay from stored CRM 
 
 ## Verification
 ### Development verification (done)
-`tests/ops-response-time.test.ts` (19 tests): pairing, ties, invalid events, night hours, weekend span, SLA states, assignment/reassignment edge cases, handler auth denial (anonymous, rep, non-GET), parameter validation, zero writes. Mutation checks (SLA boundary included; wait reset, SLA inversion, zero-delay branch, tie ordering, empty-history guard) each fail the suite. Synthetic data only.
+`tests/ops-response-time.test.ts` (22 tests; full suite 681 tests in 38 files passing): pairing, ties, invalid events, night hours, weekend span, SLA states, assignment/reassignment edge cases, handler auth denial (anonymous, rep, non-GET), parameter validation, zero writes. Six mutation checks (SLA boundary; wait reset, SLA inversion, zero-delay branch, tie ordering, empty-history guard) each fail the suite. Synthetic data only.
 
 ### Live operational acceptance (NOT done, owner-gated)
 Requires, after merge and deploy: a manager session calling the endpoint against production data; owner spot-check of 5-10 real chats against the WhatsApp phone to confirm figures; owner decision on staffing hours and SLA target; confirmation that no auto-replies skew results. Until then these figures must not be presented as the SLA KPI.
