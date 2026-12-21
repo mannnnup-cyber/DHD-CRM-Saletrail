@@ -61,3 +61,8 @@ Other unguarded fetch sites, in priority order (triage; none changed here):
 2. `api/whatsapp.ts` calls built on `EVOLUTION_API_URL` (medium-low): confirm the setting is owner-only and consider validating the URL at save time so the API key cannot be sent to an attacker host.
 3. `api/woocommerce.ts` (~40, 48; low-medium): owner-configured `WC_API_BASE`; credentials go to whatever host is configured.
 4. `api/settings.ts`, `api/email.ts`, `api/users.ts`, `api/recordings.ts`: fixed vendor URLs, no action.
+
+## QA follow-up (2026-12-21)
+
+- A 2xx response with no `Content-Type` header is rejected (reason `content-type`), same as any non-HTML type; `text/html` and `application/xhtml+xml` are accepted. This was already the behaviour; it is now documented and tested.
+- Regression tests pin the full `2001::/23` block (2001::1, 2001:1::1, 2001:1ff:ffff::1 blocked; 2001:4860:: and 2001:200:: allowed), so narrowing it to /32 fails the suite.

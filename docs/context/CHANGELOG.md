@@ -12,6 +12,7 @@ Entries are newest first. Each entry covers a development session or sprint.
 
 - **Security:** `scrapeWebsite` in `api/contacts.ts` now uses `src/lib/safe-fetch.ts`: http/https on 80/443 only, no userinfo, all resolved addresses must be public (IPv4/IPv6/mapped/obfuscated forms), connection pinned to the validated IP, manual redirects (max 3, each revalidated, no https->http), 8s total, 1MB cap, HTML only, generic errors. Extraction logic unchanged.
 - **Tests:** 75 new tests, no external network; three guards mutation-checked. Full suite 1110 passing, tsc and build pass. Other fetch sites listed in `docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md`.
+- **QA follow-up (2026-12-21):** tests pin the whole `2001::/23` block; the existing rejection of responses with no `Content-Type` header is now documented and tested (no behaviour change).
 
 ---
 

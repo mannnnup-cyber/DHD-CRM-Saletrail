@@ -118,6 +118,16 @@ describe('limits and content', () => {
     const h = harness(resolveTo(PUBLIC), () => ({ ...html(), headers: { 'content-type': ct } }));
     await expect(safeFetchHtml('https://a.example.com/', { transport: h.transport, resolver: h.resolver })).rejects.toBeInstanceOf(SafeFetchError);
   });
+  it('rejects a response with no content-type header at all; text/html is accepted', async () => {
+    const none = harness(resolveTo(PUBLIC), () => ({ ...html(), headers: {} }));
+    await expect(safeFetchHtml('https://a.example.com/', { transport: none.transport, resolver: none.resolver })).rejects.toMatchObject({ reason: 'content-type' });
+    const ok = harness(resolveTo(PUBLIC), () => ({ ...html(), headers: { 'content-type': 'text/html' } }));
+    await expect(safeFetchHtml('https://a.example.com/', { transport: ok.transport, resolver: ok.resolver })).resolves.toBeTruthy();
+  });
+  it('blocks the whole 2001::/23 range; 2001:db8 stays blocked; public 2001:4860 and 2001:200:: allowed', () => {
+    for (const ip of ['2001::1', '2001:1::1', '2001:2::1', '2001:10::1', '2001:1ff:ffff::1', '2001:db8::1']) expect(isPublicIp(ip)).toBe(false);
+    for (const ip of ['2001:4860:4860::8888', '2001:200::1']) expect(isPublicIp(ip)).toBe(true);
+  });
   it('rejects non-2xx', async () => {
     const h = harness(resolveTo(PUBLIC), () => ({ ...html(), status: 500 }));
     await expect(safeFetchHtml('https://a.example.com/', { transport: h.transport, resolver: h.resolver })).rejects.toBeInstanceOf(SafeFetchError);
