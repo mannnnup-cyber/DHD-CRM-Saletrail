@@ -5,6 +5,7 @@ import {
   ChevronDown, QrCode, Clock, TrendingDown, ExternalLink,
 } from 'lucide-react';
 import CompanionConnect from '../components/CompanionConnect';
+import { authHeaders } from '../lib/auth';
 
 interface GSMCall {
   id: string;

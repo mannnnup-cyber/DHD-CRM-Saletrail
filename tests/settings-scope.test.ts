@@ -18,9 +18,11 @@ it('src/pages/Settings.tsx differs from the SECURITY-001A baseline only by authH
   ["fetch('/api/crm?target=automation&action=getStatus', { headers: authHeaders() })","fetch('/api/crm?target=automation&action=getStatus')"],
   ["fetch('/api/crm?target=automation&action=run', { headers: authHeaders() })","fetch('/api/crm?target=automation&action=run')"],
   ["fetch('/api/crm?target=automation&action=toggleRule', {\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json', ...authHeaders() },","fetch('/api/crm?target=automation&action=toggleRule', {\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json' },"],
+  ["fetch('/api/whatsapp?action=getForwardStatus', { headers: authHeaders() })","fetch('/api/whatsapp?action=getForwardStatus')"],
+  ["fetch('/api/whatsapp?action=sendForwardCommand', {\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json', ...authHeaders() },","fetch('/api/whatsapp?action=sendForwardCommand', {\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json' },"],
  ];
  let restored=now;
- for(const[withAuth,original]of edits){expect(restored.split(withAuth).length-1).toBe(1);restored=restored.replace(withAuth,original);}
+ for(const[withAuth,original]of edits){const n=withAuth.includes('getForwardStatus')?2:withAuth.includes('sendForwardCommand')?2:1;expect(restored.split(withAuth).length-1).toBe(n);restored=restored.split(withAuth).join(original);}
  expect(restored).toBe(before('src/pages/Settings.tsx'));
 });
 it('unrelated WhatsApp behavior stays unchanged apart from explicit private log/error/raw redaction',()=>{
