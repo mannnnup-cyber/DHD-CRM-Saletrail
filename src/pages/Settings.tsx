@@ -659,7 +659,7 @@ const Settings: React.FC = () => {
     setAutomationRunning(true);
     setAutomationRunResult(null);
     try {
-      const r = await fetch('/api/crm?target=automation&action=run');
+      const r = await fetch('/api/crm?target=automation&action=run', { headers: authHeaders() });
       const d = await r.json();
       setAutomationRunResult(d.success ? `✓ ${d.tasksCreated} task${d.tasksCreated !== 1 ? 's' : ''} created across ${d.rulesRun} rules` : `Error: ${d.error}`);
       await loadAutomationRules();

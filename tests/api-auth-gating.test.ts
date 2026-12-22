@@ -174,11 +174,11 @@ describe('role matrix (guard: owner/manager-only actions reject reps; allowed ro
 
 describe('cron entry point is unchanged (guard: only automation run keeps CRON_SECRET proof, not a session)', () => {
   const cron = matrix.find(e => e.kind === 'cron')!;
-  it('wrong or missing secret -> 401 Unauthorized, even with a valid session', async () => {
+  it('wrong or missing secret with no session -> 401; a non-manager session -> 403 (WP-RUNNOW-01: owner/manager sessions are accepted)', async () => {
     expect((await run(cron)).status).toBe(401);
-    expect((await run(cron, 'tok-owner')).status).toBe(401);
+    expect((await run(cron, 'tok-rep')).status).toBe(403);
     expect((await run(cron, undefined, { 'x-cron-secret': 'wrong' })).status).toBe(401);
-    expect(h.from).toEqual([]);
+    expect(h.from.every(t => t === 'user_profiles')).toBe(true);
   });
   it('correct secret reaches the automation runner without any session lookup', async () => {
     const { status } = await run(cron, undefined, { 'x-cron-secret': 'synthetic-cron-secret' });

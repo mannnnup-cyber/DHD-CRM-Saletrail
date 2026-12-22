@@ -1,7 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { verifyCron } from '../src/lib/webhook-security.js';
-import { authenticateRequest, MANAGER_ROLES } from '../src/lib/api-auth.js';
 import { authenticateRequest, MANAGER_ROLES, type ApiCaller } from '../src/lib/api-auth.js';
 
 const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
@@ -510,9 +509,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // getMetrics (WP-SEC-03: analyzeCall/batchAnalyze write call_insights with the service-role client; unknown
   // analyze actions fail closed to manager). getMetrics needs a session and is scoped to the caller inside the handler.
   const isCronRun = req.query.target === 'automation' && req.query.action === 'run';
+  // WP-RUNNOW-01 + WP-SEC-03 + strict cron: the automation run accepts EITHER the cron proof (verifyCron in 'strict' mode:
+  // fails closed when CRON_SECRET is unset or the proof is invalid) OR a verified owner/manager session (Settings "Run now").
+  // Analyze is no longer open: every analyze action except getMetrics is owner/manager only.
+  const cronProofOk = isCronRun && verifyCron({
+    headers: req.headers as Record<string, unknown>, querySecret: req.query.secret, configuredSecret: process.env.CRON_SECRET || '', mode: 'strict',
+  }).ok;
   let caller: ApiCaller | null = null;
-  if (!isCronRun) {
-    const managerOnly = (req.query.target === 'automation' && req.query.action === 'toggleRule')
+  if (!cronProofOk) {
+    const managerOnly = (req.query.target === 'automation' && req.query.action === 'toggleRule') || isCronRun
       || (req.query.target === 'analyze' && req.query.action !== 'getMetrics');
     caller = await authenticateRequest(req, res, managerOnly ? MANAGER_ROLES : undefined);
     if (!caller) return;
@@ -623,9 +628,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // ── Opportunities ─────────────────────────────────────────────────────────
   if (target === 'opportunities') {
     if (action === 'dismiss' && req.method === 'POST') {
-      const { ruleKey, sourceId, dismissedBy } = req.body || {};
+      const { ruleKey, sourceId } = req.body || {};
+      // dismissed_by comes from the verified session only, never from the request body (WP-RUNNOW-01).
+      const dismissedBy = caller?.userId ?? null;
       if (!ruleKey || !sourceId) return res.status(400).json({ error: 'ruleKey and sourceId required' });
-      await supabase.from('dismissed_opportunities').insert({ rule_key: ruleKey, source_id: sourceId, dismissed_by: dismissedBy || null });
+      await supabase.from('dismissed_opportunities').insert({ rule_key: ruleKey, source_id: sourceId, dismissed_by: dismissedBy });
       return res.status(200).json({ success: true });
     }
 
@@ -661,17 +668,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // ── Automation ────────────────────────────────────────────────────────────
   if (target === 'automation') {
     if (action === 'run') {
-      // Vercel cron sends `Authorization: Bearer <CRON_SECRET>`; legacy X-Cron-Secret and
-      // ?secret= are still accepted for manual owner triggers. 'strict' fails closed: the run is
-      // rejected when CRON_SECRET is unset or the proof is missing/invalid. RELEASE ONLY AFTER the
-      // owner has set CRON_SECRET in Vercel and a scheduled run has been verified (see CHANGELOG).
-      const proof = verifyCron({
-        headers: req.headers as Record<string, unknown>,
-        querySecret: req.query.secret,
-        configuredSecret: process.env.CRON_SECRET || '',
-        mode: 'strict',
-      });
-      if (!proof.ok) return res.status(401).json({ error: 'Unauthorized' });
+      // Authorization (cron proof or owner/manager session) was enforced above.
       return runAutomation(req, res);
     }
     if (action === 'getStatus') return getAutomationStatus(req, res);
