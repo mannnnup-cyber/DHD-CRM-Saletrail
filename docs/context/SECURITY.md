@@ -25,7 +25,7 @@
 
 ### WP-SEC-06 remaining anonymous endpoints - 2026-12-21 (local, review pending)
 
-`sendForwardCommand`, `getForwardStatus`, `getInsights`, `getGSMCalls` in `api/whatsapp.ts` now require a session or a phone-bound device token (`src/lib/device-endpoint-auth.ts`). Forward commands: owner/manager or bound device only, never anonymous, target number validated, issuer recorded server-side. `getGSMCalls`: session only. Reps see only their own phone. Tokenless read calls with a `phone` param tolerated only while `DEVICE_TOKEN_ENFORCE` is off. Details: `docs/work-packets/planning/WP-SEC-06-REMAINING-ANONYMOUS-DEVICE-ENDPOINTS.md`.
+`sendForwardCommand`, `getForwardStatus`, `getInsights`, `getGSMCalls` in `api/whatsapp.ts` now require a session or a phone-bound device token (`src/lib/device-endpoint-auth.ts`). Forward commands: owner/manager or bound device only, never anonymous, target number validated, issuer recorded server-side. `getGSMCalls`: session only. Reps see only their own phone. Tokenless read calls with a `phone` param tolerated only while `DEVICE_TOKEN_ENFORCE` is off. Target numbers are format-checked only. OPEN OWNER DECISION: whether to restrict premium-rate/international forwarding targets (country-prefix allowlist, or deny device-issued enable to non-local numbers); no denylist has been invented. Parameter arrays/objects are rejected with 400. Details: `docs/work-packets/planning/WP-SEC-06-REMAINING-ANONYMOUS-DEVICE-ENDPOINTS.md`.
 
 ### WP-SEC-05 companion device tokens — 2026-12-17 (local, server side, review pending)
 

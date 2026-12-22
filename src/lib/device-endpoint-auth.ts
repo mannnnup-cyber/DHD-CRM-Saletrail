@@ -10,7 +10,7 @@ export const DEVICE_ENDPOINT_ACTIONS = ['sendForwardCommand', 'getForwardStatus'
 const TARGET_RE = /^\+?\d{7,15}$/;
 const DEVICE_PREFIX = 'dht_';
 
-const one = (v: unknown): string | undefined => (Array.isArray(v) ? (typeof v[0] === 'string' ? v[0] : undefined) : typeof v === 'string' ? v : undefined);
+const one = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const fail = (res: VercelResponse, code: number, error: string) => { res.status(code).json({ success: false, error }); return false; };
 
 /** Phones of the devices registered to this user, as stored. */
@@ -44,9 +44,10 @@ const isDeviceCredential = (req: VercelRequest) => {
 export async function gateDeviceEndpoint(req: VercelRequest, res: VercelResponse, action: string): Promise<boolean> {
   res.setHeader('Cache-Control', 'private, no-store');
   const hasAuth = req.headers?.authorization !== undefined && req.headers?.authorization !== '';
+  if (!paramsAreWellFormed(req, action)) return fail(res, 400, 'Invalid request parameters');
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {};
 
-  // getGSMCalls: session only. A device token is not a session (authenticateRequest answers 401).
+  // getGSMCalls: session only, explicitly: no anonymous or device-token path exists for it, enforcement on or off.
   if (action === 'getGSMCalls') {
     const caller = await authenticateRequest(req, res);
     if (!caller) return false;
@@ -111,10 +112,26 @@ export async function gateDeviceEndpoint(req: VercelRequest, res: VercelResponse
   return true;
 }
 
+const isScalar = (v: unknown) => typeof v === 'string' || typeof v === 'number';
+
+/** Shape check: every query value of the gated actions is a single string; sendForwardCommand needs a scalar-field body. */
+function paramsAreWellFormed(req: VercelRequest, action: string): boolean {
+  for (const v of Object.values(req.query || {})) if (typeof v !== 'string') return false;
+  if (action !== 'sendForwardCommand') return true;
+  const b = req.body;
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return false;
+  for (const k of ['devicePhone', 'command', 'targetNumber', 'simSlot']) {
+    const v = (b as Record<string, unknown>)[k];
+    if (v !== undefined && v !== null && !isScalar(v)) return false;
+  }
+  return true;
+}
+
 function validForward(body: Record<string, unknown>, res: VercelResponse): boolean {
-  if (typeof body.devicePhone !== 'string' && typeof body.devicePhone !== 'number') return true; // case returns its own 400
-  if (body.command === 'forward_enable' && body.targetNumber !== undefined && body.targetNumber !== '') {
-    const t = String(body.targetNumber).replace(/[\s().-]/g, '');
+  const hasTarget = body.targetNumber !== undefined && body.targetNumber !== null && body.targetNumber !== '';
+  // Validate whenever the command enables forwarding, and whenever any command carries a target.
+  if (body.command === 'forward_enable' || hasTarget) {
+    const t = String(body.targetNumber ?? '').replace(/[\s().-]/g, '');
     if (!TARGET_RE.test(t)) return fail(res, 400, 'Invalid target number format');
   }
   return true;
