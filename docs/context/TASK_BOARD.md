@@ -69,6 +69,10 @@ local tests. Full465 tests, TypeScript, build and2 rendered browser cases PASS;
 independent QA/security PASS. Release remains owner-gated. Evidence:
 `docs/WHATSAPP-LABEL-READ-RECOVERY.md`.
 
+## WP-AUTO-01 automation foundation — 2026-12-19
+
+IMPLEMENTED LOCALLY (branch `feat/automation-foundation`, no PR): additive unapplied migration (claims, stop signals, kill switch, outbox), `src/lib/automation/` state machine, flag-gated hook in `api/crm.ts` (default off), unit and real-Postgres concurrency tests. No sender, no live sends. Evidence: `docs/work-packets/active/WP-AUTO-01.md`. Owner decisions pending: migration apply, flag, consent/opt-out policy. QA and Security review pending.
+
 ## Status Values
 
 Use `Planned`, `In Progress`, `Blocked`, `Review`, or `Done`.

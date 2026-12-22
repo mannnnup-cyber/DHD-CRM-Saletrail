@@ -118,6 +118,7 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
   "libraries": [
     { "file": "src/lib/ops/response-time.ts", "purpose": "WP-OPS-01 pure response-time and assignment measurement (first response, response, business-hours clock, SLA, assignment delay); unknown stays unknown", "tests": ["tests/ops-response-time.test.ts"] },
     { "file": "src/lib/ops/response-report.ts", "purpose": "WP-OPS-01 read-only report handler dispatched from api/crm.ts target=ops action=responseTimes; owner/manager session via canonical authenticate pattern (swap to src/lib/api-auth.ts once WP-SEC-01 lands); reads whatsapp_messages and whatsapp_chats only", "risk": "Read-only; bounded 90-day window and 20,000 rows" },
+    { "file": "src/lib/automation/{state,client,index}.ts", "purpose": "WP-AUTO-01 pure claim/stop-condition/outbox state machine and thin RPC wrappers for automation_claim_run / automation_finish_run / automation_enqueue. Enqueue only; no sender, no network. Used by api/crm.ts fireTask behind AUTOMATION_CLAIMS_ENABLED === 'true' (default off)." },
     { "file": "src/lib/supabase.ts", "purpose": "Supabase client, database types, db helper methods. Browser client falls back to {} if env vars missing.", "envVariables": ["VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY"], "warning": "Never call supabase.from() directly from page components. All Supabase queries must go through /api/* endpoints or use DataContext which wraps with .catch(() => [])." },
     { "file": "src/lib/supabase-service.ts", "purpose": "Additional Supabase service layer" },
     { "file": "src/lib/auth.ts", "purpose": "getAccessToken()/authHeaders() - reads persisted Supabase access token (localStorage dhd_auth) for Authorization: Bearer headers on authenticated API calls" },
@@ -125,6 +126,7 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
     { "file": "src/utils/cn.ts", "purpose": "Class name merge utility (clsx/twMerge)" }
   ],
   "database": [
+    { "table": "automation_run_claims / automation_outbox / automation_stop_signals / automation_controls", "purpose": "WP-AUTO-01 (migration 20261219000100, NOT APPLIED): unique claim per rule+subject+window, transactional outbox (future sending boundary), stop signals (opt_out, human_reply) and kill switch. RLS on, service_role only." },
     { "table": "contacts", "purpose": "Master customer record. All other tables link here via contact_id FK." },
     { "table": "interactions", "purpose": "Unified activity log: calls, emails, WhatsApp messages, notes, all linked to contacts." },
     { "table": "cellular_calls", "purpose": "GSM call records synced from Android companion app. Includes rep_phone, rep_name, rep_id, call_type, duration." },
@@ -182,6 +184,7 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
       { "key": "VITE_SUPABASE_ANON_KEY", "purpose": "Supabase anon/public key" }
     ],
     "serverside": [
+      { "key": "AUTOMATION_CLAIMS_ENABLED", "purpose": "WP-AUTO-01 flag; only the exact string true makes api/crm.ts fireTask claim runs via automation_claim_run. Default off. Requires migration 20261219000100 applied." },
       { "key": "RECOVERY_FROM_EMAIL", "purpose": "Recovery-only sender with a verified Resend domain; env first, app_settings fallback; does not change other mail senders" },
       { "key": "RECOVERY_APP_URL", "purpose": "Trusted public HTTPS recovery-link origin; defaults to public CRM alias, never request host or protected generated Vercel URL" },
       { "key": "SUPABASE_PROJECT_URL", "purpose": "Supabase URL for API handlers" },
