@@ -16,7 +16,7 @@ it('native redaction imports load without machine configuration or network',()=>
   sources.push('src/lib/whatsapp/reconnect-server.ts');
   sources.push('src/lib/contacts/identity.ts');
   // WP-SEC-05: api/whatsapp.ts and api/recordings.ts now import the shared auth modules.
-  for(const extra of ['src/lib/api-auth.ts','src/lib/device-auth.ts','src/lib/device-tokens-admin.ts'])sources.push(extra);
+  for(const extra of ['src/lib/api-auth.ts','src/lib/device-auth.ts','src/lib/device-endpoint-auth.ts','src/lib/device-tokens-admin.ts'])sources.push(extra);
   for(const source of sources){
    const dest=path.join(temp,source.replace(/\.ts$/,'.js'));fs.mkdirSync(path.dirname(dest),{recursive:true});
    fs.writeFileSync(dest,ts.transpileModule(fs.readFileSync(source,'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);

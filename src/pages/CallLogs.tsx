@@ -5,6 +5,7 @@ import {
   ChevronDown, QrCode, Clock, TrendingDown, ExternalLink,
 } from 'lucide-react';
 import CompanionConnect from '../components/CompanionConnect';
+import { authHeaders } from '../lib/auth';
 
 interface GSMCall {
   id: string;
@@ -175,7 +176,7 @@ const CallLogs: React.FC = () => {
         ...(repFilter  !== 'all'  ? { rep:  repFilter  } : {}),
         ...(dateFilter !== 'all'  ? { date: dateFilter } : {}),
       });
-      const res  = await fetch(`/api/whatsapp?${params}`);
+      const res  = await fetch(`/api/whatsapp?${params}`, { headers: authHeaders() });
       const data = await res.json();
       if (data.success) {
         setGsmCalls(prev => reset ? (data.calls || []) : [...prev, ...(data.calls || [])]);

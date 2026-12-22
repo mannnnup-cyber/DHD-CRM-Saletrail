@@ -120,7 +120,7 @@ const Settings: React.FC = () => {
     if (!forwardPollPhone) return;
     const interval = setInterval(async () => {
       try {
-        const r = await fetch('/api/whatsapp?action=getForwardStatus');
+        const r = await fetch('/api/whatsapp?action=getForwardStatus', { headers: authHeaders() });
         const data = await r.json();
         if (data.success) {
           setForwardStatus(data.forwardStatus || {});
@@ -392,7 +392,7 @@ const Settings: React.FC = () => {
     try {
       const [devR, fwdR] = await Promise.all([
         fetch('/api/users?action=listDevices', { headers: authHeaders() }),
-        fetch('/api/whatsapp?action=getForwardStatus').catch(() => ({ ok: false, json: async () => ({ success: false }) } as Response)),
+        fetch('/api/whatsapp?action=getForwardStatus', { headers: authHeaders() }).catch(() => ({ ok: false, json: async () => ({ success: false }) } as Response)),
       ]);
       const devData = await devR.json();
       const fwdData = fwdR.ok ? await fwdR.json() : { success: false };
@@ -426,7 +426,7 @@ const Settings: React.FC = () => {
     try {
       const r = await fetch('/api/whatsapp?action=sendForwardCommand', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           devicePhone,
           command: 'verify_status',
@@ -471,7 +471,7 @@ const Settings: React.FC = () => {
     try {
       const r = await fetch('/api/whatsapp?action=sendForwardCommand', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           devicePhone,
           command,

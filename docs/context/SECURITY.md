@@ -23,9 +23,13 @@
 
 `crm?target=automation&action=run` accepts cron proof (`verifyCron`) or an owner/manager session (`authenticateRequest`); rep/other roles 403, anonymous 401, so the browser needs no CRON_SECRET. A Bearer JWT never matches the secret, so it falls through to the session check. `dismissed_by` is taken from the verified session, never the body. Residual: if `CRON_SECRET` is unset the run stays open (legacy lenient mode, unchanged); set it in production.
 
+### WP-SEC-06 remaining anonymous endpoints - 2026-12-21 (local, review pending)
+
+`sendForwardCommand`, `getForwardStatus`, `getInsights`, `getGSMCalls` in `api/whatsapp.ts` now require a session or a phone-bound device token (`src/lib/device-endpoint-auth.ts`). Forward commands: owner/manager or bound device only, never anonymous, target number validated, issuer recorded server-side. `getGSMCalls`: session only. Reps see only their own phone. Tokenless read calls with a `phone` param tolerated only while `DEVICE_TOKEN_ENFORCE` is off. Target numbers are format-checked only. OPEN OWNER DECISION: whether to restrict premium-rate/international forwarding targets (country-prefix allowlist, or deny device-issued enable to non-local numbers); no denylist has been invented. Parameter arrays/objects are rejected with 400. Details: `docs/work-packets/planning/WP-SEC-06-REMAINING-ANONYMOUS-DEVICE-ENDPOINTS.md`.
+
 ### WP-SEC-05 companion device tokens — 2026-12-17 (local, server side, review pending)
 
-`api/recordings.ts` is no longer anonymous: `uploadRecording` takes a per-device bearer token (`src/lib/device-auth.ts`, table `device_tokens`, SHA-256 only, optional phone binding, owner-only create/list/revoke); list/transcript need a session; transcribe needs owner/manager. Companion actions in `api/whatsapp.ts` (`addGSMCall`, `addWhatsAppCall`, `getDeviceCommands`, `ackCommand`) use the same tokens. `DEVICE_TOKEN_ENFORCE=true` (default off) rejects tokenless calls; bad or revoked tokens are always 401. STILL OPEN: companion app must ship with the token; `getForwardStatus`, `sendForwardCommand`, `getGSMCalls` remain anonymous. Details: `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
+`api/recordings.ts` is no longer anonymous: `uploadRecording` takes a per-device bearer token (`src/lib/device-auth.ts`, table `device_tokens`, SHA-256 only, optional phone binding, owner-only create/list/revoke); list/transcript need a session; transcribe needs owner/manager. Companion actions in `api/whatsapp.ts` (`addGSMCall`, `addWhatsAppCall`, `getDeviceCommands`, `ackCommand`) use the same tokens. `DEVICE_TOKEN_ENFORCE=true` (default off) rejects tokenless calls; bad or revoked tokens are always 401. STILL OPEN: companion app must ship with the token (the remaining endpoints are covered by WP-SEC-06). Details: `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
 
 ### Email-first Inbox scoped controls — 2026-10-14
 
