@@ -158,6 +158,16 @@ describe('handleResponseTimes', () => {
     const exact = await call({}, { messages: messages.slice(0, 20_000) });
     expect(exact.payload.truncated).toBe(false);
   });
+  it('caps the chat read at 50000 (reads MAX+1), flags chatsTruncated, never counts unread chats as unassigned', async () => {
+    const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ chat_id: 'c' + String(i).padStart(6, '0'), assigned_to_user_id: null }));
+    const messages = [{ chat_id: 'c049999', direction: 'inbound', created_at: '2026-12-18T11:00:00Z' }, { chat_id: 'zzz-beyond', direction: 'inbound', created_at: '2026-12-18T11:00:00Z' }];
+    const over = await call({}, { messages, chats: mk(50_001) });
+    expect(over.payload.chatsTruncated).toBe(true);
+    expect(over.payload.report.assignment.unassignedWithOpenWait).toBe(1); // in-cap chat only; 'zzz-beyond' unknown
+    expect(over.payload.notes.join(' ')).toMatch(/chat assignments read capped/);
+    const exact = await call({}, { messages, chats: mk(50_000) });
+    expect(exact.payload.chatsTruncated).toBe(false);
+  });
   it('reports from stored rows, performs no writes, keeps unknowns honest', async () => {
     const messages = [{ chat_id: 'a', direction: 'inbound', created_at: '2026-12-18T10:00:00Z' }, { chat_id: 'a', direction: 'outbound', created_at: '2026-12-18T10:20:00Z' }, { chat_id: 'b', direction: 'inbound', created_at: '2026-12-18T11:00:00Z' }];
     const r = await call({ slaMinutes: '60' }, { messages, chats: [{ chat_id: 'a', assigned_to_user_id: 'u1' }, { chat_id: 'b', assigned_to_user_id: null }] });

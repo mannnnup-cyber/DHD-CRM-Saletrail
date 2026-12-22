@@ -25,7 +25,7 @@ Measure first-response time, response time and assignment delay from stored CRM 
 - No migration, no UI, no sending, no hosted change.
 
 ## Truncation and time-zone rules
-- Messages are read oldest-first up to exactly 20,000 rows. If more exist, the NEWEST rows are dropped (bias toward older data, but every conversation keeps its true opening message). The response sets `truncated: true`, `coveredUntil` (time of the last included row) and a note; narrow `days` to cover recent traffic. Chats are paged fully (1000 per page).
+- Messages are read oldest-first up to exactly 20,000 rows. If more exist, the NEWEST rows are dropped (bias toward older data, but every conversation keeps its true opening message). The response sets `truncated: true`, `coveredUntil` (time of the last included row) and a note; narrow `days` to cover recent traffic. Chats are paged (1000 per page) with a 50,000-chat cap (reads at most 50,001 rows). Beyond it the response sets `chatsTruncated: true` plus a note; chats past the cap have unknown assignment and are never counted as unassigned.
 - Business hours use a fixed UTC offset (`tzOffsetMinutes`, Jamaica -300). There are no DST rules, so this is wrong for DST zones.
 
 ## Known limitations (unknown stays unknown)

@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { buildReport, groupEvents, measureAssignment, measureConversation, validBusinessHours, type AssignmentResult, type BusinessHours, type ConversationEvent } from './response-time.js';
 
-export const DEFAULT_WINDOW_DAYS = 30, MAX_WINDOW_DAYS = 90, PAGE = 1000, MAX_ROWS = 20_000;
+export const DEFAULT_WINDOW_DAYS = 30, MAX_WINDOW_DAYS = 90, PAGE = 1000, MAX_ROWS = 20_000, MAX_CHATS = 50_000;
 
 // Canonical authenticate() pattern from api/users.ts. STACKING: once WP-SEC-01
 // (src/lib/api-auth.ts authenticateRequest) is on the base, replace this with it.
@@ -71,13 +71,17 @@ export async function handleResponseTimes(req: VercelRequest, res: VercelRespons
     if (!data || data.length < size) break;
   }
   const coveredUntil = events.length ? String(events[events.length - 1].at) : null;
-  // Page the chat read too: a silent 1000-row cap would misclassify chats as unassigned.
+  // Page the chat read too (a silent 1000-row cap would misclassify chats as unassigned), but bounded:
+  // reads at most MAX_CHATS+1 rows. Chats past the cap have UNKNOWN assignment (never counted as unassigned).
   const chats: any[] = [];
+  let chatsTruncated = false;
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await sb.from('whatsapp_chats').select('chat_id, assigned_to_user_id').order('chat_id', { ascending: true }).range(from, from + PAGE - 1);
+    const size = Math.min(PAGE, MAX_CHATS + 1 - chats.length);
+    const { data, error } = await sb.from('whatsapp_chats').select('chat_id, assigned_to_user_id').order('chat_id', { ascending: true }).range(from, from + size - 1);
     if (error) return res.status(500).json({ success: false, error: 'Could not read chat assignments' });
     chats.push(...(data || []));
-    if (!data || data.length < PAGE) break;
+    if (chats.length > MAX_CHATS) { chats.length = MAX_CHATS; chatsTruncated = true; break; }
+    if (!data || data.length < size) break;
   }
   const assignee = new Map<string, string | null>(chats.map((c: any) => [c.chat_id, c.assigned_to_user_id || null]));
   const grouped = groupEvents(events);
@@ -89,12 +93,12 @@ export async function handleResponseTimes(req: VercelRequest, res: VercelRespons
   for (const r of results) {
     const inbound = (grouped.get(r.conversationId) || []).filter(e => e.direction === 'inbound').map(e => Date.parse(String(e.at))).filter(Number.isFinite);
     assignments.set(r.conversationId, measureAssignment(inbound.length ? Math.min(...inbound) : null, null, assignee.get(r.conversationId) ?? null));
-    if (!assignee.get(r.conversationId)) unassigned.add(r.conversationId);
+    if (!assignee.get(r.conversationId) && !(chatsTruncated && !assignee.has(r.conversationId))) unassigned.add(r.conversationId);
   }
   const report = buildReport(results, { slaTargetMs: opts.slaMs, hasBusinessHours: !!opts.hours, assignments, unassigned });
   return res.status(200).json({
     success: true, generatedAt: new Date(now).toISOString(), windowDays: opts.days, since,
-    source: 'whatsapp_messages + whatsapp_chats', truncated, coveredUntil, businessHours: opts.hours, report,
-    notes: ['responder identity is not stored on messages, so per-responder figures group under "unknown"', 'assignment delay is unknown: no assignment timestamps are stored', 'open waits are excluded from response distributions', 'business hours use a fixed UTC offset (no DST rules)', ...(truncated ? [`truncated at ${MAX_ROWS} rows: newest messages after coveredUntil are not included; narrow days`] : [])],
+    source: 'whatsapp_messages + whatsapp_chats', truncated, chatsTruncated, coveredUntil, businessHours: opts.hours, report,
+    notes: ['responder identity is not stored on messages, so per-responder figures group under "unknown"', 'assignment delay is unknown: no assignment timestamps are stored', 'open waits are excluded from response distributions', 'business hours use a fixed UTC offset (no DST rules)', ...(chatsTruncated ? [`chat assignments read capped at ${MAX_CHATS}: chats beyond the cap have unknown assignment and are not counted as unassigned`] : []), ...(truncated ? [`truncated at ${MAX_ROWS} rows: newest messages after coveredUntil are not included; narrow days`] : [])],
   });
 }
