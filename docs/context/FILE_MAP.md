@@ -80,7 +80,7 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
   ],
   "apiEndpoints": [
     { "file": "api/recovery-clear.ts", "purpose": "POST-only recovery completion: request-scoped anon client verifies recovery OTP, updates password in recovered session, then clears active verified user's forced-change flag; rejects bearer-only cleanup; reports partial cleanup failure without exposing secrets", "risk": "One-time recovery token authorization and password update; no admin password mutation" },
-    { "file": "api/crm.ts", "purpose": "Core CRM engine: automation runner (cron), opportunity/action-list rules, team statistics endpoint", "actions": ["runAutomation (cron)", "opportunities", "teamStats"], "risk": "Automation logic creates tasks in Supabase; changes here affect daily pipeline execution" },
+    { "file": "api/crm.ts", "purpose": "Core CRM engine: automation runner (cron), opportunity/action-list rules, team statistics endpoint", "actions": ["runAutomation (cron)", "opportunities", "teamStats", "ops/responseTimes (WP-OPS-01, GET, owner/manager session, read-only)"], "risk": "Automation logic creates tasks in Supabase; changes here affect daily pipeline execution" },
     { "file": "api/tasks.ts", "purpose": "Task CRUD: GET (list with contact+rep name joins), POST (create), PATCH (update/toggle complete)", "actions": ["GET /api/tasks", "POST /api/tasks", "PATCH /api/tasks"], "note": "Created because browser Supabase client is broken — Tasks.tsx must use this endpoint" },
     { "file": "api/contacts.ts", "purpose": "Contact identity resolution, list, get by id, migrate leads", "actions": ["list", "get", "resolve", "migrate"] },
     { "file": "api/whatsapp.ts", "purpose": "WhatsApp: inbox, send, webhook (Green API + Evolution API), GSM call sync, device management", "actions": ["send", "getMessages", "getAllCalls", "addGSMCall", "getGSMCalls", "getDevices", "updateDeviceName", "addWhatsAppCall", "getLatestRelease", "checkVersion"], "risk": "Handles private customer messaging data; supports two provider formats (Green API + Evolution API)" },
@@ -95,6 +95,8 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
     { "file": "api/recordings.ts", "purpose": "Call recording settings and management" }
   ],
   "libraries": [
+    { "file": "src/lib/ops/response-time.ts", "purpose": "WP-OPS-01 pure response-time and assignment measurement (first response, response, business-hours clock, SLA, assignment delay); unknown stays unknown", "tests": ["tests/ops-response-time.test.ts"] },
+    { "file": "src/lib/ops/response-report.ts", "purpose": "WP-OPS-01 read-only report handler dispatched from api/crm.ts target=ops action=responseTimes; owner/manager session via canonical authenticate pattern (swap to src/lib/api-auth.ts once WP-SEC-01 lands); reads whatsapp_messages and whatsapp_chats only", "risk": "Read-only; bounded 90-day window and 20,000 rows" },
     { "file": "src/lib/supabase.ts", "purpose": "Supabase client, database types, db helper methods. Browser client falls back to {} if env vars missing.", "envVariables": ["VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY"], "warning": "Never call supabase.from() directly from page components. All Supabase queries must go through /api/* endpoints or use DataContext which wraps with .catch(() => [])." },
     { "file": "src/lib/supabase-service.ts", "purpose": "Additional Supabase service layer" },
     { "file": "src/lib/auth.ts", "purpose": "getAccessToken()/authHeaders() - reads persisted Supabase access token (localStorage dhd_auth) for Authorization: Bearer headers on authenticated API calls" },
@@ -128,6 +130,7 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
     { "file": "AGENTS.md", "purpose": "Root AI agent guide (alias of CLAUDE.md content for non-Claude agents)" }
   ],
   "documentation": [
+    { "file": "docs/work-packets/active/WP-OPS-01.md", "purpose": "WP-OPS-01 definitions, evidence boundary, development verification vs live operational acceptance" },
     { "file": "docs/context/PRODUCT.md", "purpose": "FollOps product context, philosophy, workflows, capabilities, terminology, principles" },
     { "file": "docs/context/ARCHITECTURE.md", "purpose": "System structure, data flow, integrations, risk areas" },
     { "file": "docs/context/FILE_MAP.md", "purpose": "Human and machine-readable map of routes, files, APIs, tables, env vars" },
