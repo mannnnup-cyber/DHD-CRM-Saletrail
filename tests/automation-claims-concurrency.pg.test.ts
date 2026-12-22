@@ -25,8 +25,10 @@ const swap = (sql: string, from: string, to: string) => { if (!sql.includes(from
 const MUTATION_DEFS: Record<string, () => string> = {
   none: () => MIG,
   noUnique: () => swap(MIG, NEEDLES.uniqueIndex, ''),
-  noClaimLock: () => swap(MIG, NEEDLES.claimLock, 'AND window_key = p_window;'),
-  noEnqueueLock: () => swap(MIG, NEEDLES.enqueueLock, 'WHERE id = p_claim;\n  IF NOT FOUND THEN RAISE EXCEPTION \'claim not found\'; END IF;\n  IF EXISTS'),
+  // The mutant also sleeps between the (now unlocked) read and the write. This only WIDENS the race window the lock exists to close
+  // (microseconds -> 300 ms), making the unlocked outcome deterministic instead of scheduler luck. The unmutated function is unchanged.
+  noClaimLock: () => swap(MIG, NEEDLES.claimLock, 'AND window_key = p_window;\n  PERFORM pg_sleep(0.3);'),
+  noEnqueueLock: () => swap(MIG, NEEDLES.enqueueLock, 'WHERE id = p_claim;\n  PERFORM pg_sleep(0.3);\n  IF NOT FOUND THEN RAISE EXCEPTION \'claim not found\'; END IF;\n  IF EXISTS'),
   noOutboxUnique: () => swap(swap(MIG, NEEDLES.outboxIndex, ''), NEEDLES.outboxConflict, ' RETURNING id INTO v_id;'),
   noKillCheck: () => swap(MIG, NEEDLES.killCheck, ''),
   noOutboxGuard: () => swap(MIG, NEEDLES.guardTrigger, ''),
