@@ -11,7 +11,7 @@ it('native redaction imports load without machine configuration or network',()=>
  try{
   fs.writeFileSync(path.join(temp,'package.json'),'{"type":"module"}');
   fs.symlinkSync(fs.realpathSync('node_modules'),path.join(temp,'node_modules'),process.platform==='win32'?'junction':'dir');
-  const sources=['api/whatsapp.ts','api/recordings.ts','src/lib/integrations/provider-projection.ts','src/lib/settings/server.ts','src/lib/settings/projection.ts','src/lib/inbox/email-server.ts','src/lib/inbox/email.ts','src/lib/whatsapp/inbox-server.ts','src/lib/whatsapp/inbox.ts','src/lib/whatsapp/phone-labels-server.ts','src/lib/whatsapp/media-server.ts'];
+  const sources=['api/whatsapp.ts','api/recordings.ts','src/lib/integrations/provider-projection.ts','src/lib/settings/server.ts','src/lib/settings/projection.ts','src/lib/inbox/email-server.ts','src/lib/inbox/email.ts','src/lib/whatsapp/inbox-server.ts','src/lib/whatsapp/inbox.ts','src/lib/whatsapp/phone-labels-server.ts','src/lib/whatsapp/media-server.ts','src/lib/safe-fetch.ts'];
   sources.push('src/lib/whatsapp/attachments.ts');
   sources.push('src/lib/whatsapp/reconnect-server.ts');
   sources.push('src/lib/contacts/identity.ts');

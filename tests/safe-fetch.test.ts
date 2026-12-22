@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { safeFetchHtml, SafeFetchError, isPublicIp, pinnedLookup, type Transport, type Resolver } from '../src/lib/safe-fetch';
+import { safeFetchMedia, safeFetchHtml, SafeFetchError, isPublicIp, pinnedLookup, type Transport, type Resolver } from '../src/lib/safe-fetch';
 
 const PUBLIC = '93.184.216.34';
 const html = (body = '<html><title>Acme</title></html>', extra: Record<string, string> = {}) => ({ status: 200, headers: { 'content-type': 'text/html; charset=utf-8', ...extra }, body: (async function* () { yield Buffer.from(body); })(), destroy: vi.fn() });
@@ -185,5 +185,42 @@ describe('defaultTransport pins the connection (loopback test server only, no ex
       expect(body).toBe('<p>ok</p>');
       expect(seenHost).toBe(`does-not-resolve.invalid:${port}`);
     } finally { server.close(); }
+  });
+});
+
+describe('safeFetchMedia (WP-SEC-04)', () => {
+  const media = (type = 'image/png', extra: Record<string, string> = {}, chunks: Uint8Array[] = [new Uint8Array([1, 2, 3])]) => ({ status: 200, headers: { 'content-type': type, ...extra }, body: (async function* () { for (const c of chunks) yield c; })(), destroy() {} });
+  const ok = (h: ReturnType<typeof harness>, url = 'https://cdn.example.com/a') => safeFetchMedia(url, { transport: h.transport, resolver: h.resolver });
+  it.each(['image/png', 'image/jpeg; x=y', 'audio/ogg', 'video/mp4', 'application/pdf'])('accepts %s', async t => {
+    const h = harness(resolveTo(PUBLIC), () => media(t));
+    expect((await ok(h)).body.length).toBe(3);
+  });
+  it.each(['text/html', 'application/json', 'application/octet-stream', 'text/plain', '', 'application/x-pdf', 'imagex/png'])('rejects content-type %j', async t => {
+    const h = harness(resolveTo(PUBLIC), () => media(t));
+    await expect(ok(h)).rejects.toMatchObject({ reason: 'content-type' });
+  });
+  it('enforces the byte cap by header and by stream', async () => {
+    await expect(safeFetchMedia('https://cdn.example.com/a', { maxBytes: 10, ...harness(resolveTo(PUBLIC), () => media('image/png', { 'content-length': '11' })) })).rejects.toMatchObject({ reason: 'too-large' });
+    await expect(safeFetchMedia('https://cdn.example.com/a', { maxBytes: 10, ...harness(resolveTo(PUBLIC), () => media('image/png', {}, [new Uint8Array(6), new Uint8Array(6)])) })).rejects.toMatchObject({ reason: 'too-large' });
+  });
+  it('keeps default guards: private literal, private DNS answer, odd port never reach the transport', async () => {
+    for (const u of ['http://10.0.0.1/a', 'https://cdn.example.com:8443/a']) { const h = harness(); await expect(safeFetchMedia(u, { transport: h.transport, resolver: h.resolver })).rejects.toBeInstanceOf(SafeFetchError); expect(h.transport).not.toHaveBeenCalled(); }
+    const h = harness(resolveTo('10.0.0.5')); await expect(ok(h)).rejects.toBeInstanceOf(SafeFetchError); expect(h.transport).not.toHaveBeenCalled();
+  });
+  it('internal host exception covers exactly host+port and pins the validated address', async () => {
+    const ex = { hostname: 'evo.internal', port: 8080 };
+    const h = harness(resolveTo('10.9.9.9'), () => media());
+    await expect(safeFetchMedia('http://evo.internal:8080/m', { transport: h.transport, resolver: h.resolver, allowInternalHost: ex })).resolves.toBeTruthy();
+    expect((h.transport as any).mock.calls[0][0].address).toBe('10.9.9.9');
+    for (const u of ['http://evo.internal:8081/m', 'http://evo2.internal:8080/m', 'http://10.9.9.9:8080/m', 'http://evo.internal/m']) {
+      const g = harness(resolveTo('10.9.9.9'), () => media());
+      await expect(safeFetchMedia(u, { transport: g.transport, resolver: g.resolver, allowInternalHost: ex })).rejects.toBeInstanceOf(SafeFetchError);
+      expect(g.transport).not.toHaveBeenCalled();
+    }
+  });
+  it('a redirect from the exception host to a private target is refused', async () => {
+    const h = harness(resolveTo('10.9.9.9'), () => ({ status: 302, headers: { location: 'http://169.254.169.254/' }, body: (async function* () {})(), destroy() {} }));
+    await expect(safeFetchMedia('http://evo.internal:8080/m', { transport: h.transport, resolver: h.resolver, allowInternalHost: { hostname: 'evo.internal', port: 8080 } })).rejects.toBeInstanceOf(SafeFetchError);
+    expect(h.transport).toHaveBeenCalledTimes(1);
   });
 });
