@@ -8,35 +8,11 @@ import {isWhatsAppSettingsAction,settingsOwner,whatsappSettingsMethods,settingsF
 import {projectSetting,providerOrigin,SETTINGS_MASK} from '../src/lib/settings/projection.js';
 import { handleWhatsAppInbox } from '../src/lib/whatsapp/inbox-server.js';
 import { safeInstanceName, normalizePairingNumber, readConnectionState, readConnectPayload } from '../src/lib/whatsapp/reconnect-server.js';
+import { resolveContactId, findContactByPhone, phoneFromChatId } from '../src/lib/contacts/identity.js';
 
-function normalizePhone(raw: string): string {
-  const digits = (raw || '').replace(/[^\d]/g, '');
-  return digits.length > 10 ? digits.slice(-10) : digits;
-}
-
-async function resolveContact(sb: any, opts: { name: string; phone?: string; email?: string; company?: string; source: string }): Promise<string | null> {
-  const emailLower = (opts.email || '').toLowerCase().trim();
-  const phoneNorm  = normalizePhone(opts.phone || '');
-  const filters: string[] = [];
-  if (emailLower) filters.push(`email.ilike.${emailLower}`);
-  if (phoneNorm)  filters.push(`phone_normalized.eq.${phoneNorm}`);
-  if (filters.length > 0) {
-    const { data: existing } = await sb.from('contacts').select('id, email, phone, phone_normalized, company, sources').or(filters.join(',')).limit(1).maybeSingle();
-    if (existing) {
-      const updates: Record<string, any> = {};
-      if (emailLower && !existing.email)            updates.email = emailLower;
-      if (phoneNorm  && !existing.phone_normalized) { updates.phone_normalized = phoneNorm; if (opts.phone) updates.phone = opts.phone; }
-      if (opts.company && !existing.company)        updates.company = opts.company;
-      const existingSources: string[] = existing.sources || [];
-      if (opts.source && !existingSources.includes(opts.source)) updates.sources = [...existingSources, opts.source];
-      if (Object.keys(updates).length > 0) await sb.from('contacts').update(updates).eq('id', existing.id);
-      return existing.id;
-    }
-  }
-  const { data, error } = await sb.from('contacts').insert({ name: opts.name || 'Unknown', email: emailLower || null, phone: opts.phone || null, phone_normalized: phoneNorm || null, company: opts.company || null, source: opts.source, sources: [opts.source], status: 'NEW' }).select('id').single();
-  if (error) { console.error('[whatsapp] resolveContact error:'); return null; }
-  return data.id;
-}
+// Shared identity resolver (WP-F4): parameterised lookups, ambiguity leaves the record unlinked.
+const resolveContact = (sb: any, opts: { name: string; phone?: string; email?: string; company?: string; source: string }) =>
+  resolveContactId(sb, opts, 'whatsapp');
 
 // Self-contained Supabase client for Node.js — does NOT import from src/lib/supabase
 // (that file uses import.meta.env which is Vite-only and crashes in serverless)
@@ -297,8 +273,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               phone = chatId.replace(/@[^@]+$/, '');
             }
 
-            const contactId = (isInbound && phone && supabase !== null)
-              ? await resolveContact(supabase, { name: senderName || phone, phone, source: 'WHATSAPP' })
+            // Only personal phone JIDs identify a contact; @lid, groups and broadcasts do not (WP-F4).
+            const contactPhone = isInbound ? phoneFromChatId(chatId) : '';
+            const contactId = (contactPhone && supabase !== null)
+              ? await resolveContact(supabase, { name: senderName || contactPhone, phone: contactPhone, source: 'WHATSAPP' })
               : null;
 
             // Evolution API sends timestamp in seconds; JS Date needs milliseconds
@@ -402,8 +380,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
               // Optional: Create interaction record for CRM
               if (inserted && inserted.length > 0) {
-                const chatPhone = callChatId.replace(/@[a-z.]+$/, '');
-                const contactResult = await resolveContact(supabase, { phone: chatPhone, name: callChatId, source: 'WHATSAPP' });
+                const chatPhone = phoneFromChatId(callChatId);
+                const contactResult = chatPhone ? await resolveContact(supabase, { phone: chatPhone, name: callChatId, source: 'WHATSAPP' }) : null;
 
                 if (contactResult) {
                   const interactionType = callType === 'video' ? 'VIDEOCALL' : 'CALL';
@@ -2373,19 +2351,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             const phoneNorm = String(phoneNumber).replace(/[^\d]/g, '');
             const calledAt = new Date(Number(timestamp)).toISOString();
 
-            // Look up existing contact by normalized phone
+            // Look up the unique contact by the shared phone identity (last 10 digits, like
+            // contacts.phone_normalized). cellular_calls.phone_normalized above stays full-digit:
+            // it is the existing dedupe key. Ambiguous numbers are left unlinked (WP-F4).
             let contactId: string | null = null;
             let contactName: string | null = null;
-            if (phoneNorm) {
-              const { data: contact } = await supabase
-                .from('contacts')
-                .select('id, name')
-                .eq('phone_normalized', phoneNorm)
-                .maybeSingle();
-              if (contact) {
-                contactId = contact.id;
-                contactName = contact.name || null;
-              }
+            const gsmContact = await findContactByPhone(supabase, String(phoneNumber), 'gsm');
+            if (gsmContact) {
+              contactId = gsmContact.id;
+              contactName = gsmContact.name;
             }
 
             // Upsert into cellular_calls (deduplicate on phone + timestamp)
@@ -2779,13 +2753,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         let contactName: string | null = null;
 
         if (callerAsPhone.length >= 7) {
-          const { data: contact } = await supabase
-            .from('contacts')
-            .select('id, name')
-            .or(`phone.ilike.%${callerAsPhone.slice(-9)}%,phone_normalized.ilike.%${callerAsPhone.slice(-9)}%`)
-            .limit(1)
-            .maybeSingle();
-          if (contact) { contactId = contact.id; contactName = contact.name; }
+          // Shared exact phone identity replaces the old fuzzy last-9 substring match (WP-F4).
+          const matched = await findContactByPhone(supabase, callerAsPhone, 'whatsapp-call');
+          if (matched) { contactId = matched.id; contactName = matched.name; }
         }
 
         // Look up rep info from device phone

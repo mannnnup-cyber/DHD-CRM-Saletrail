@@ -33,6 +33,16 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-14 — F4 contact reconciliation (branch `feat/f4-contact-reconciliation`, local, not deployed)
+
+- **Security:** `api/contacts.ts` `resolve`, `search` and `searchOrders`, plus the duplicated resolvers in `api/whatsapp.ts` and `api/email.ts` and the fuzzy last-9 `.or()` in `addWhatsAppCall`, interpolated user input into PostgREST `.or()` filters (same class as the WooCommerce finding). All now use parameterised `.ilike/.eq` queries with exact in-code verification (`src/lib/contacts/identity.ts`). Reviewed-safe interpolation left in place: WhatsApp search (quoted/escaped), inbox cursor (uuid/timestamp validated).
+- **Identity:** one shared resolver for WhatsApp, email, WooCommerce, GSM and `/api/contacts`. Phone identity is country-aware (2026-12-14 follow-up): same full E.164 number matches; Jamaican 7-digit, 876/658 and 1876/1658 forms normalise to +1876/+1658; the same last 10 digits under a different or unprovable country code (including legacy last-10-only rows) is `ambiguous`, never a match; WhatsApp `@lid`, group and broadcast ids are not phones. Multiple candidates (shared phone, email and phone owned by different contacts, existing duplicates) return `ambiguous`: nothing is linked, created, filled or merged (`resolve` returns 409 with a count only). A failed lookup no longer creates a duplicate. A per-process lock serialises concurrent resolves for the same identifier.
+- **Association preservation:** WooCommerce re-sync/webhook never re-points an already-linked order; email lead conversion fills `contact_id` only when empty.
+- **Behaviour changes to note:** group/LID WhatsApp messages no longer create junk contacts; GSM calls now match Jamaican contacts in any stored form (previously never matched); legacy contacts with no raw phone proving the country show as review instead of auto-linking; ambiguous orders/messages are saved unlinked.
+- **Tests:** full suite 748 passing in 41 files (baseline 659 in 37); tsc and build pass. Existing-test edits are audited in the WP file. CONTACT-001A: not rebased; decisions per part in the WP file. Hosted behaviour and cross-instance concurrency are unverified.
+
+---
+
 ## 2026-12-10 — Re-link phone for a connected-but-silent WhatsApp session (branch `feat/whatsapp-relink`)
 
 - **Evidence:** Evolution reported `open` and the CRM webhook was healthy (Supabase inserts returned 201), but no `messages.upsert` events arrived for hours (newest stored message stuck on Dec 9). Redeploying Evolution reconnected it but replayed only a few old messages, so the session was stale. The old amber button only re-registered the webhook, and Reconnect just closed because the state was `open`.
