@@ -2,6 +2,10 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-17 — WP-SEC-04 WhatsApp mediaProxy SSRF (branch `fix/media-proxy-ssrf`, local, not deployed)
+
+- **Security:** `mediaProxy?url=` previously fetched any http/https URL for any authenticated user. It now requires an exact stored `media_url` match or the configured Evolution host, and fetches through `safeFetchMedia` (public IPs, pinned, revalidated redirects, image/audio/video/pdf only, 4.4MB cap). Opt-in `WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION=true` exempts exactly the configured Evolution host:port (default off). `msgId` mode unchanged. Tests: `tests/f1-media-api.test.ts`, `tests/safe-fetch.test.ts`.
+
 ## 2026-12-16 — WP-SEC-01 API auth gating (branch `fix/api-auth-gating`, local, not deployed)
 
 - **Security:** `api/contacts.ts`, `api/crm.ts` and `api/tasks.ts` were fully anonymous with CORS `*` and the service-role client. All actions now require a verified session plus active profile (`src/lib/api-auth.ts`, same contract as `api/users.ts`); owner/manager only for `mergeContacts`, `migrate`, enrichment (spend/SSRF) and automation `toggleRule`. Exempt: cron `automation&action=run` (CRON_SECRET) and `target=analyze` (open P0, companion token design needed). Wildcard CORS removed on the three endpoints.
