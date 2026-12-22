@@ -169,3 +169,21 @@ Rules applied: docs by union; imports in `api/crm.ts` and `api/whatsapp.ts` kept
 ## Evidence (local, 2026-12-20)
 
 `tsc --noEmit` clean; full vitest 1538 passed, 39 skipped (the 39 are the two real-PG suites); `npm run build` passes; real PostgreSQL 16 on a throwaway cluster (deleted afterwards): importer 13/13 and automation 26/26 pass with `FOLLOPS_TEST_PG_URL`. `git diff --check` reports only trailing-whitespace/blank-EOF in docs and content files already present on source branches. Secret scan of added lines: no hits. Not covered: browser tests, hosted Supabase, real provider traffic.
+
+# Update 2026-12-22: third integration trial (`integration/2026-12c`) - TRIAL ONLY, never merge/PR/deploy
+
+Built fresh from master e0c4c55 with `git merge --no-ff` in order: #37 (a90582b, docs; descendant of ff65705), #39 62ed97b, #42 e4a2cd1, #41 41487b4, #38 960c060, #40 6aaea3e, #43 cede0ec, #44 e5d7b91, #45 667327b, #46 cac83ed, #47 a7c7db6, #48 bd8cce9, #49 ad277dc, #55 203bf47 (feat/device-endpoints, new), then master-based #50 11c27a0, #51 b64fa02, #52 20cf518, #53 9a04ce8, #54 5b0594f. All 19 merged.
+
+## Conflict resolutions (trial 3)
+
+Same as trial 2 for docs (union), `api/crm.ts` (imports union; #49 gate = strict cron proof OR owner/manager session, analyze manager-only except getMetrics), `tests/provider-redaction-runtime.test.ts` and `tests/social-runtime.test.ts` (source lists unioned), plus the two test adaptations (`tests/api-auth-gating.test.ts` matrix entry, `tests/crm-automation-auth.test.ts` expectations). New in this trial:
+
+- #55: docs only (TASK_BOARD, WP-SEC-06 doc union); no code conflict.
+- #54 `api/whatsapp.ts`: imports union (device-auth, device-endpoint-auth, device-token admin, ai-drafts). Handler order: aiDraft handler, inbox routes, device-token admin, CORS/OPTIONS, device gate (`gateWhatsAppDeviceAction`), device-endpoint gate (`gateDeviceEndpoint`, #55), then settings and case bodies. Flag-off paths unchanged.
+- #54 `tests/provider-redaction-runtime.test.ts`: kept the existing source list and pushed the six ai-drafts files.
+- #53 `tests/social-runtime.test.ts`: single-line source list rewritten to include attribution report/index plus the publishing/* glob.
+- #51 `tests/provider-redaction-runtime.test.ts`: union (identity, auth modules, receipts.ts).
+
+## Evidence (local, 2026-12-22)
+
+`tsc --noEmit` clean; full vitest 1591 passed, 42 skipped (the two real-PG suites); `npm run build` passes; real PostgreSQL 16 on a throwaway cluster (stopped and deleted): automation 29/29 and importer 13/13 (42/42) with `FOLLOPS_TEST_PG_URL`. 12 non-test api files. Migrations in apply order, no duplicate timestamps: 20261018000100 brightbean_content_studio, 20261021172932 whatsapp_inbox_read_state (already on master; hosted history records 20261021203508, reconcile before any apply), 20261213000100 social_content_pack_import, 20261217000100 device_tokens, 20261218000000 whatsapp_delivery_status, 20261219000100 automation_foundation, 20261220000000 ai_reply_drafts. `git diff --check`: only trailing-whitespace/blank-EOF in files already present on source branches. Secret scan of added lines: no hits. Not covered: browser tests, hosted Supabase, real provider traffic.
