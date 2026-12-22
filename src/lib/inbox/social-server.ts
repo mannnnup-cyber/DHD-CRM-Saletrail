@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { createHash } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { loadAttributionReport, parseDays } from '../attribution/report.js';
 import { projectMessage, projectReply, socialText, socialUuid } from './social.js';
 
 class SocialError extends Error { constructor(public status: number, message: string, public uncertain = false, public retryAfter = '60') { super(message); } }
@@ -72,9 +73,14 @@ export async function handleSocial(req: VercelRequest, res: VercelResponse) {
   try {
     const caller = await authorize(req);
     const action = req.query.action === undefined ? 'status' : scalar(req.query.action);
-    const methods: Record<string, string> = { status: 'GET', accounts: 'GET', analytics: 'GET', inbox: 'GET', message: 'GET', createDraft: 'POST', updateDraft: 'PATCH', sendReply: 'POST', discardDraft: 'DELETE' };
+    const methods: Record<string, string> = { status: 'GET', accounts: 'GET', analytics: 'GET', attribution: 'GET', inbox: 'GET', message: 'GET', createDraft: 'POST', updateDraft: 'PATCH', sendReply: 'POST', discardDraft: 'DELETE' };
     if (!methods[action]) fail(400, 'Unknown social action.');
     if (req.method !== methods[action]) { res.setHeader('Allow', methods[action]); fail(405, `${methods[action]} required.`); }
+    // Read-only marketing attribution report: owner/manager only (authorize above), no provider call, no PII in the response.
+    if (action === 'attribution') {
+      let days: number; try { days = parseDays(req.query.days); } catch (e: any) { return fail(400, e.message); }
+      try { return res.json(await loadAttributionReport(caller.admin, days)); } catch { return fail(503, 'Attribution report is temporarily unavailable.'); }
+    }
     let key = process.env.BRIGHTBEAN_API_KEY || '';
     if (!key) { const { data, error } = await caller.admin.from('app_settings').select('setting_value').eq('setting_key', 'BRIGHTBEAN_API_KEY').maybeSingle(); if (error) fail(503, 'Social configuration is temporarily unavailable.'); key = typeof data?.setting_value === 'string' ? data.setting_value : ''; }
     if (!key) { if (action === 'status') return res.json({ success: true, configured: false, accounts: [] }); fail(503, 'Social provider is not configured.'); }
