@@ -7,6 +7,8 @@ import { createClient } from '@supabase/supabase-js';
 import {isWhatsAppSettingsAction,settingsOwner,whatsappSettingsMethods,settingsFailure} from '../src/lib/settings/server.js';
 import {projectSetting,providerOrigin,SETTINGS_MASK} from '../src/lib/settings/projection.js';
 import { handleWhatsAppInbox } from '../src/lib/whatsapp/inbox-server.js';
+import { DEVICE_ACTIONS, gateWhatsAppDeviceAction } from '../src/lib/device-auth.js';
+import { DEVICE_TOKEN_ADMIN_ACTIONS, handleDeviceTokenAdmin } from '../src/lib/device-tokens-admin.js';
 import { safeInstanceName, normalizePairingNumber, readConnectionState, readConnectPayload } from '../src/lib/whatsapp/reconnect-server.js';
 import { resolveContactId, findContactByPhone, phoneFromChatId } from '../src/lib/contacts/identity.js';
 
@@ -130,6 +132,8 @@ async function setSetting(key: string, value: string): Promise<boolean> {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (['phoneLabels', 'phoneAssignments', 'phoneLabelChange', 'inboxUnread', 'inboxSeen'].includes(String(req.query.action))) return handleWhatsAppInbox(req, res);
+  // WP-SEC-05: owner-only device token management (no CORS wildcard, same placement as the inbox routes).
+  if ((DEVICE_TOKEN_ADMIN_ACTIONS as readonly string[]).includes(String(req.query.action))) return handleDeviceTokenAdmin(req, res, String(req.query.action));
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -137,6 +141,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   const configurationAction=req.query.action;
   if(configurationAction!==undefined&&typeof configurationAction!=='string')return res.status(400).json({success:false,error:'Invalid action.'});
+  // WP-SEC-05: companion-device actions need a device token (or are counted while enforcement is off).
+  // Gated here, before the switch, so the pinned case bodies are unchanged.
+  if (typeof configurationAction === 'string' && (DEVICE_ACTIONS as readonly string[]).includes(configurationAction)) {
+    if (!await gateWhatsAppDeviceAction(req, res, configurationAction)) return;
+  }
   if(isWhatsAppSettingsAction(configurationAction)){
     if(req.method!==whatsappSettingsMethods[configurationAction])return res.status(405).json({success:false,error:"Operation is temporarily unavailable."});
     if(!await settingsOwner(req,res,_supabaseUrl))return;

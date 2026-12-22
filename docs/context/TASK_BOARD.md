@@ -17,6 +17,9 @@ Assessment and planning only; no code, hosted, provider or message change. Unifi
 | Close PR #14 (WooCommerce, superseded by #30/#34/#36) | Owner | Pending | Confirm resumable-sync design not needed |
 | Decide fate of `docs/state-reconciliation-2026-11-02` | Owner | Pending | Its roadmap is superseded; other files exist only there |
 | `resolveContact` unescaped email filter (`api/contacts.ts:27`) | AI | Planned | Fix inside F4 reconciliation; same class as the fixed WooCommerce finding |
+## WP-SEC-05 device tokens (server side) — 2026-12-17
+IMPLEMENTED LOCALLY (branch `feat/device-token`, based on `fix/media-proxy-ssrf` a7c7db6; not merged, deployed or migrated; Security + QA review pending): per-device bearer tokens for companion endpoints and `api/recordings.ts`, enforce flag default off, owner-only token management. NEXT: companion-app patch (separate repo branch, owner builds APK), then rollout per the WP. Evidence: `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
+
 ## WP-SEC-04 mediaProxy SSRF — 2026-12-17
 IMPLEMENTED LOCALLY (branch `fix/media-proxy-ssrf`, based on `fix/scrape-ssrf-guard` 49912c0; not merged or deployed; Security + QA review pending): `mediaProxy` URL mode relays only URLs exactly equal to a stored `whatsapp_messages.media_url` or on the configured Evolution host, fetched via new `safeFetchMedia` (public IPs, pinned, revalidated redirects, media types, 4.4MB cap). Optional owner flag `WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION` (default off) exempts exactly the Evolution host:port. See `docs/work-packets/planning/WP-SEC-04-MEDIAPROXY-SSRF.md`.
 
