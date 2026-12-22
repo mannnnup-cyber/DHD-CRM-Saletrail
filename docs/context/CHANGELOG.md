@@ -125,6 +125,24 @@ Entries are newest first. Each entry covers a development session or sprint.
 - **Tests:** 11 library tests (6 mutation checks each caught) and 7 handler tests. Development verification only.
 - **No migration.** The social tables come from the unmerged studio branch; on a database without them the report returns `available:false`.
 - **Not done / blockers:** see the WP doc (no UTM or post link on orders, partial refunds not stored, quotes link only via deals, no UI).
+## 2026-12-20 — AI drafts hardening round 2
+
+- Strip all Unicode Cf characters before matching (also in the tripwire); rep list filtered by creator in the query before limit 20; im/mi-name intros and @handles redacted. Tests and mutation checks added.
+
+---
+
+## 2026-12-20 — AI drafts security hardening (same branch)
+
+- Redaction: NFKC plus non-ASCII digit folding, spelled emails, case-insensitive name intros, suffix-less addresses (Lot/Unit/Apt/#, Jamaican parishes/towns), scheme-less links, spelled digit runs; wider residual-PII tripwire fails closed to hand-off. Snippets are redacted and capped (50 x 1000 chars) before the model.
+- Authorization: only owner/manager supply snippets, approve or reject; reps create/get/edit/list only their own drafts; rejecter recorded. Optimistic concurrency on revision (409). Flag-off and unauthenticated return the identical 404. Migration adds rejected_by, REVOKE from anon/authenticated, terminal-reject trigger (not applied).
+
+---
+
+## 2026-12-20 — Guided flows and AI reply drafts (WP-FLOW-01 / WP-AI-01, branch `feat/guided-ai-drafts`)
+
+- Pure libs `src/lib/guided/` (deterministic quote-intake state machine, suggestions only) and `src/lib/ai-drafts/` (redaction, snippet grounding, injected model client, approval records).
+- Actions `aiDraftCreate|List|Edit|Approve|Reject` inside `api/whatsapp.ts`; owner/manager/rep session auth; 404 unless `FOLLOPS_AI_DRAFTS_ENABLED === 'true'` (default off). No model provider is wired; tests use a fake. Nothing is ever sent by this code; approval records approver and exact text, edits void approval.
+- Additive migration `20261220000000_ai_reply_drafts.sql` prepared, NOT applied. See `docs/work-packets/active/WP-AI-01-guided-ai-drafts.md`.
 
 ---
 

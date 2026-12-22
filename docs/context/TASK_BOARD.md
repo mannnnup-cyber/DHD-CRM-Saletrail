@@ -57,6 +57,9 @@ IMPLEMENTED on `feat/wa-receipts` (gated by `WA_RECEIPTS_ENABLED`, off by defaul
 ## Marketing attribution reporting — 2026-12-19
 
 IMPLEMENTED / LOCALLY VALIDATED (development verification only): WP-SOCIAL-04 reporting slice on `feat/marketing-attribution`; read-only, no migration, no UI. Live acceptance NOT done: needs studio tables migrated, real `social_attributions` evidence and owner confirmation of WooCommerce payment/refund linkage. See `docs/work-packets/planning/WP-SOCIAL-04-ATTRIBUTION-REPORTING.md`.
+## Guided flows + AI reply drafts (WP-FLOW-01 / WP-AI-01) — 2026-12-20
+
+Review: libraries, authenticated draft actions and tests implemented locally on `feat/guided-ai-drafts`. Feature OFF by default; no model provider wired; migration not applied; not deployed. Owner decisions pending: model/provider and data policy, snippet content, flow wording, migration apply. Real customer content to a provider remains owner-gated.
 
 ## WooCommerce webhook/auth repair — 2026-12-06
 

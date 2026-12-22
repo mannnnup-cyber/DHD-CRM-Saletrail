@@ -11,6 +11,7 @@ import { handleWhatsAppInbox } from '../src/lib/whatsapp/inbox-server.js';
 import { DEVICE_ACTIONS, gateWhatsAppDeviceAction } from '../src/lib/device-auth.js';
 import { DEVICE_ENDPOINT_ACTIONS, gateDeviceEndpoint } from '../src/lib/device-endpoint-auth.js';
 import { DEVICE_TOKEN_ADMIN_ACTIONS, handleDeviceTokenAdmin } from '../src/lib/device-tokens-admin.js';
+import { isAiDraftAction, handleAiDrafts, productionDeps as aiDraftDeps } from '../src/lib/ai-drafts/server.js';
 import { safeInstanceName, normalizePairingNumber, readConnectionState, readConnectPayload } from '../src/lib/whatsapp/reconnect-server.js';
 import { resolveContactId, findContactByPhone, phoneFromChatId } from '../src/lib/contacts/identity.js';
 
@@ -133,6 +134,7 @@ async function setSetting(key: string, value: string): Promise<boolean> {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (isAiDraftAction(req.query.action)) return handleAiDrafts(req, res, aiDraftDeps());
   if (['phoneLabels', 'phoneAssignments', 'phoneLabelChange', 'inboxUnread', 'inboxSeen'].includes(String(req.query.action))) return handleWhatsAppInbox(req, res);
   // WP-SEC-05: owner-only device token management (no CORS wildcard, same placement as the inbox routes).
   if ((DEVICE_TOKEN_ADMIN_ACTIONS as readonly string[]).includes(String(req.query.action))) return handleDeviceTokenAdmin(req, res, String(req.query.action));
