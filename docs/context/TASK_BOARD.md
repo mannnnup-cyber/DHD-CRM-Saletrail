@@ -17,6 +17,9 @@ Assessment and planning only; no code, hosted, provider or message change. Unifi
 | Close PR #14 (WooCommerce, superseded by #30/#34/#36) | Owner | Pending | Confirm resumable-sync design not needed |
 | Decide fate of `docs/state-reconciliation-2026-11-02` | Owner | Pending | Its roadmap is superseded; other files exist only there |
 | `resolveContact` unescaped email filter (`api/contacts.ts:27`) | AI | Planned | Fix inside F4 reconciliation; same class as the fixed WooCommerce finding |
+## WP-SEC-02 scraper SSRF guard — 2026-12-16
+IMPLEMENTED LOCALLY (branch `fix/scrape-ssrf-guard`, based on `fix/api-auth-gating` e5d7b91; not merged or deployed): `src/lib/safe-fetch.ts` used by `scrapeWebsite` (public IPs only, pinned connection, 3 manual redirects, 8s, 1MB, HTML only, generic errors). 1110 tests, tsc, build PASS. Independent security review pending. Follow-up: other user-influenced fetches (whatsapp media URLs) listed in the WP doc. Evidence: `docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md`.
+
 ## WP-SEC-01 API auth gating — 2026-12-16
 IMPLEMENTED LOCALLY (branch `fix/api-auth-gating`, based on F4 41487b4; not merged or deployed): session gate on `api/contacts.ts`, `api/crm.ts`, `api/tasks.ts`, owner/manager for merge/migrate/enrichment/toggleRule, SPA sends tokens, wildcard CORS removed. 1035 tests, tsc, build PASS. Independent security and QA review pending. OPEN P0 owner questions: `crm?target=analyze` and `api/recordings.ts` ungated pending companion token design; `CRON_SECRET` must be set (cron run fails open if unset). Evidence: `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`.
 
