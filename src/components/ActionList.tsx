@@ -3,6 +3,7 @@ import {
   AlertTriangle, Zap, ArrowRight, X, RefreshCw,
   Mail, MessageCircle, UserPlus, TrendingUp, Receipt, FileText
 } from 'lucide-react';
+import { authHeaders } from '../lib/auth';
 
 type Priority = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
@@ -51,7 +52,7 @@ const ActionList: React.FC<ActionListProps> = ({ onCountChange, compact = false 
     setLoading(true);
     setError('');
     try {
-      const r = await fetch('/api/crm?target=opportunities');
+      const r = await fetch('/api/crm?target=opportunities', { headers: authHeaders() });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const json = await r.json();
       const opps: Opportunity[] = json.opportunities || [];
@@ -71,7 +72,7 @@ const ActionList: React.FC<ActionListProps> = ({ onCountChange, compact = false 
     try {
       await fetch('/api/crm?target=opportunities&action=dismiss', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ ruleKey: opp.rule, sourceId: opp.sourceId }),
       });
       const next = opportunities.filter(o => o.id !== opp.id);

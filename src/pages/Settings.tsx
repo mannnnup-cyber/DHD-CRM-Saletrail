@@ -636,7 +636,7 @@ const Settings: React.FC = () => {
   const loadAutomationRules = async () => {
     setAutomationLoading(true);
     try {
-      const r = await fetch('/api/crm?target=automation&action=getStatus');
+      const r = await fetch('/api/crm?target=automation&action=getStatus', { headers: authHeaders() });
       if (r.ok) { const d = await r.json(); setAutomationRules(d.rules || []); }
     } catch (_) {}
     finally { setAutomationLoading(false); }
@@ -647,7 +647,7 @@ const Settings: React.FC = () => {
     try {
       await fetch('/api/crm?target=automation&action=toggleRule', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ ruleId, isActive }),
       });
       setAutomationRules(prev => prev.map(r => r.id === ruleId ? { ...r, is_active: isActive } : r));

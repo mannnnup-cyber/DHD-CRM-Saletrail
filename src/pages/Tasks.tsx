@@ -4,6 +4,7 @@ import {
   CheckCircle2, Circle, Clock, AlertTriangle, Plus, X, Calendar,
   User, Flag, RefreshCw, ExternalLink, AlertCircle, Loader2
 } from 'lucide-react';
+import { authHeaders } from '../lib/auth';
 
 interface Task {
   id: string;
@@ -44,7 +45,7 @@ const Tasks: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/tasks');
+      const res = await fetch('/api/tasks', { headers: authHeaders() });
       const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Failed to load tasks');
       setTasks(json.tasks || []);
@@ -76,7 +77,7 @@ const Tasks: React.FC = () => {
     try {
       const res = await fetch('/api/tasks', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ id: task.id, completed: !task.completed }),
       });
       const json = await res.json();
@@ -93,7 +94,7 @@ const Tasks: React.FC = () => {
     try {
       const res = await fetch('/api/tasks', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           title: newTask.title.trim(),
           description: newTask.description.trim() || null,

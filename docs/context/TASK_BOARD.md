@@ -17,6 +17,9 @@ Assessment and planning only; no code, hosted, provider or message change. Unifi
 | Close PR #14 (WooCommerce, superseded by #30/#34/#36) | Owner | Pending | Confirm resumable-sync design not needed |
 | Decide fate of `docs/state-reconciliation-2026-11-02` | Owner | Pending | Its roadmap is superseded; other files exist only there |
 | `resolveContact` unescaped email filter (`api/contacts.ts:27`) | AI | Planned | Fix inside F4 reconciliation; same class as the fixed WooCommerce finding |
+## WP-SEC-01 API auth gating — 2026-12-16
+IMPLEMENTED LOCALLY (branch `fix/api-auth-gating`, based on F4 41487b4; not merged or deployed): session gate on `api/contacts.ts`, `api/crm.ts`, `api/tasks.ts`, owner/manager for merge/migrate/enrichment/toggleRule, SPA sends tokens, wildcard CORS removed. 1035 tests, tsc, build PASS. Independent security and QA review pending. OPEN P0 owner questions: `crm?target=analyze` and `api/recordings.ts` ungated pending companion token design; `CRON_SECRET` must be set (cron run fails open if unset). Evidence: `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`.
+
 ## F4 contact reconciliation — 2026-12-14
 
 IMPLEMENTED / LOCALLY VALIDATED (not merged, deployed or applied anywhere): filter-injection fixes, shared identity resolver with ambiguity results, association preservation. Country-aware phone identity implemented (no cross-country last-10 matches; legacy last-10-only rows go to review). Full 809 tests, tsc, build PASS. Independent QA and security review pending. Owner decisions open: (1) authenticate or disable the unauthenticated `api/contacts.ts` actions incl. `mergeContacts` (CONTACT-001A did this with a UI rewrite, not ported); (2) hosted `security_invoker` view migration (needs backup and approval, not ported); (3) whether to add a persistent duplicate-review queue (new table, owner approval). Evidence: `docs/work-packets/planning/WP-F4-CONTACT-RECONCILIATION.md`.
