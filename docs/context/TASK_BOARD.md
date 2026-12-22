@@ -20,6 +20,10 @@ Assessment and planning only; no code, hosted, provider or message change. Unifi
 ## F4 contact reconciliation — 2026-12-14
 
 IMPLEMENTED / LOCALLY VALIDATED (not merged, deployed or applied anywhere): filter-injection fixes, shared identity resolver with ambiguity results, association preservation. Country-aware phone identity implemented (no cross-country last-10 matches; legacy last-10-only rows go to review). Full 809 tests, tsc, build PASS. Independent QA and security review pending. Owner decisions open: (1) authenticate or disable the unauthenticated `api/contacts.ts` actions incl. `mergeContacts` (CONTACT-001A did this with a UI rewrite, not ported); (2) hosted `security_invoker` view migration (needs backup and approval, not ported); (3) whether to add a persistent duplicate-review queue (new table, owner approval). Evidence: `docs/work-packets/planning/WP-F4-CONTACT-RECONCILIATION.md`.
+## WP-SOCIAL-02 — Draft-only content-pack importer — 2026-12-13
+
+Review: branch `feat/content-pack-import` (on `feat/content-studio-refresh` @ `e259598`), local only. Implemented and tested (PGlite against real migrations, API, UI); independent QA and security review pending. Remaining owner-gated steps: hosted migration (after WP-SOCIAL-01), WP-SOCIAL-02b media upload (design in the WP file), WP-SOCIAL-03 live publication. See `docs/work-packets/planning/WP-SOCIAL-02-DRAFT-IMPORTER.md`.
+
 ## WP-SOCIAL-01 — Content Studio port — 2026-12-13
 
 Review: branch `feat/content-studio-refresh` (draft PR #38) holds BB-01..07 on master `e0c4c55`; tsc, 706 tests and build pass; independent QA and security review PASS with no blocker (pre-apply decisions recorded in `docs/BRIGHTBEAN-CONTENT-STUDIO-DELIVERY.md`, notably user-deletion foreign keys). Not merged, migrated or deployed. Next: WP-SOCIAL-02 importer (needs this branch), then owner-gated WP-SOCIAL-03.

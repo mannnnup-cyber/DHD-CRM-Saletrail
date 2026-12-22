@@ -396,6 +396,10 @@ Independent SECURITY-001 provider redaction preserves production544ac0e/001A aut
 
 November1 closeout: security-001-redaction local verification and independent reviews complete; see delivery report. No publication/deployment/hosted mutation.
 
+## Content-pack importer (WP-SOCIAL-02) — 2026-12-13
+
+Draft-only. The browser reads a local manifest and images, hashes them with WebCrypto and sends only the manifest plus file metadata (path, size, SHA-256, detected mime, dimensions) to `import_preview`/`import_commit`; the server revalidates with the same pure module, resolves account mappings through the allowlisted provider readiness metadata (GET only) and calls `social_import_pack` (one transaction, per-pack advisory lock, `ON CONFLICT` on the unique workspace+pack+post+variant mapping, CAS on draft revision, per-item created/unchanged/updated/conflict/blocked results, stored run keyed by client request id). `social_import_status` is read-only and resolves timeouts. Image bytes are never persisted; the mapping keeps a metadata descriptor (including alt text) and the draft has empty `media`, so a trigger blocks its approval until verified media is attached (future WP-SOCIAL-02b). Same auth contract as every publishing action; no provider mutation on any import path.
+
 ## F1 release candidate — 2026-11-02
 
 F1 media sends and mediaProxy require fresh active owner/manager/rep/sales_rep Bearer identity and project compatibility. Validated media dispatch is initialized before switch cases. Browser attachments use bounded, actor-bound, demand-loaded revocable blobs with at most two concurrent reads and a 25-second active deadline. WhatsApp owns its internal scroll panes; other App routes retain normal scrolling. No JWT URLs, database migration or hosted configuration dependency. Broader legacy text/history/callback/GSM boundaries and URL-proxy SSRF policy remain unresolved.
