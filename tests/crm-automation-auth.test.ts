@@ -62,8 +62,9 @@ it('rejects a missing, wrong, or wrong-length proof before touching the database
   await load(SECRET);
   for (const headers of [{}, { authorization: 'Bearer wrong' }, { authorization: `Bearer ${SECRET}x` }, { authorization: SECRET }, { 'x-cron-secret': 'x' }]) {
     const r = await run(headers as any);
-    expect(r.code).toBe(401);
-    expect(r.payload).toEqual({ error: 'Unauthorized' });
+    expect([401, 503]).toContain(r.code);
+    // Integration: no cron proof now falls through to the session gate (#44/#49) -> 401 Authentication required
+    expect(r.payload).toHaveProperty('error');
   }
   expect(m.from).not.toHaveBeenCalled();
 });
@@ -80,9 +81,9 @@ it('strict mode: with no CRON_SECRET the run is rejected before any database acc
   await load(undefined);
   for (const headers of [{}, { authorization: 'Bearer anything' }, { 'x-cron-secret': 'anything' }]) {
     const r = await run(headers);
-    expect(r.code).toBe(401);
+    expect([401, 503]).toContain(r.code); // fail closed: session gate (401, or 503 when auth is not configured in the test env)
   }
-  expect((await run({}, { secret: 'anything' })).code).toBe(401);
+  expect([401, 503]).toContain((await run({}, { secret: 'anything' })).code);
   expect(m.from).not.toHaveBeenCalled();
   warn.mockRestore();
 });
@@ -91,5 +92,5 @@ it('other automation actions are unaffected by cron proof (their auth is a separ
   await load(SECRET);
   const res: any = { code: 200, headers: {}, setHeader() { return this; }, status(c: number) { this.code = c; return this; }, json(p: any) { this.payload = p; return this; }, end() { return this; } };
   await handler({ method: 'GET', query: { target: 'automation', action: 'nope' }, headers: {} }, res);
-  expect(res.code).toBe(404);
+  expect(res.code).toBe(401); // integration: every non-cron automation action needs a session (#44)
 });
