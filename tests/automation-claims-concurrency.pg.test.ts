@@ -11,10 +11,10 @@ const URL_ = process.env.FOLLOPS_TEST_PG_URL;
 const MIG = readFileSync('supabase/migrations/20261219000100_automation_foundation.sql', 'utf8');
 const RULE = '0b8f55a0-f110-4504-8e16-c9b6c79c5726';
 const NEEDLES = {
-  uniqueIndex: 'CREATE UNIQUE INDEX automation_run_claims_unique ON public.automation_run_claims (rule_id, subject_type, subject_id, window_key);',
+  uniqueIndex: 'CREATE UNIQUE INDEX IF NOT EXISTS automation_run_claims_unique ON public.automation_run_claims (rule_id, subject_type, subject_id, window_key);',
   claimLock: "AND window_key = p_window\n    FOR UPDATE;",
   enqueueLock: "WHERE id = p_claim FOR UPDATE;\n  IF NOT FOUND THEN RAISE EXCEPTION 'claim not found'; END IF;\n  IF EXISTS",
-  outboxIndex: 'CREATE UNIQUE INDEX automation_outbox_idempotency ON public.automation_outbox (idempotency_key);',
+  outboxIndex: 'CREATE UNIQUE INDEX IF NOT EXISTS automation_outbox_idempotency ON public.automation_outbox (idempotency_key);',
   outboxConflict: ' ON CONFLICT (idempotency_key) DO NOTHING RETURNING id INTO v_id;',
   guardTrigger: 'CREATE TRIGGER automation_outbox_guard BEFORE INSERT OR UPDATE ON public.automation_outbox\n  FOR EACH ROW EXECUTE FUNCTION public.automation_outbox_guard();',
   cancelCompare: "(to_jsonb(NEW) - 'status' - 'updated_at') IS NOT DISTINCT FROM (to_jsonb(OLD) - 'status' - 'updated_at')",
@@ -211,6 +211,20 @@ describe.skipIf(!URL_)('automation claims/outbox under real multi-connection con
     expect(r.code).not.toBe(0); expect(r.err).toContain('payload too large');
     expect(await q(db, `select count(*) from automation_outbox where subject_id='c13b'`)).toBe('0');
   }, 60000);
+
+  it('(14) migration is rerunnable: a second apply succeeds, keeps data/kill switch/stop signals, leaves one guard trigger', async () => {
+    const d = await createDb('none'); dbs.push(d);
+    await scalar(d, `update automation_controls set kill_switch=true; insert into automation_stop_signals(subject_type,subject_id,reason) values('contact','rr1','opt_out');`);
+    const again = await psql(urlFor(d), MIG); expect(again.code, again.err).toBe(0);
+    const third = await psql(urlFor(d), MIG); expect(third.code, third.err).toBe(0);
+    expect(await scalar(d, `select kill_switch from automation_controls`)).toBe('t');
+    expect(await scalar(d, `select count(*) from automation_controls`)).toBe('1');
+    expect(await scalar(d, `select count(*) from automation_stop_signals where subject_id='rr1'`)).toBe('1');
+    expect(await scalar(d, `select count(*) from pg_trigger where tgname='automation_outbox_guard' and not tgisinternal`)).toBe('1');
+    // guard still enforced after reruns: direct insert refused for service_role
+    const r = await psql(urlFor(d), `set role service_role; insert into automation_outbox(claim_id,rule_id,channel,subject_type,subject_id,idempotency_key) values(gen_random_uuid(),'${RULE}','task','a','b','k');`);
+    expect(r.code).not.toBe(0);
+  }, 120000);
 
   describe('mutation proofs (scratch copies of the SQL, committed migration untouched)', () => {
     const fresh = async (mut: string) => { const d = await createDb(mut); dbs.push(d); return d; };

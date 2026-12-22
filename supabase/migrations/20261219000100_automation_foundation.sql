@@ -1,4 +1,4 @@
--- WP-AUTO-01 automation foundation. ADDITIVE, NOT APPLIED. Nothing here sends anything.
+-- WP-AUTO-01 automation foundation. ADDITIVE, RERUNNABLE (IF NOT EXISTS / OR REPLACE / own-trigger DROP IF EXISTS), NOT APPLIED. Nothing here sends anything.
 -- Durable run claims (one per rule + subject + window), stop conditions, a kill switch and a
 -- transactional outbox. An automation may only ENQUEUE into the outbox; no sender exists.
 -- PRIVACY/OWNER DECISION before enabling: automation_run_claims.subject_id may hold raw contact ids (and, for chat subjects, phone/chat ids).
@@ -6,14 +6,14 @@
 -- Depends on public.automation_rules (supabase/automation-schema.sql). RLS on, no policies, service_role only.
 BEGIN;
 
-CREATE TABLE public.automation_controls (
+CREATE TABLE IF NOT EXISTS public.automation_controls (
   id boolean PRIMARY KEY DEFAULT true CHECK (id),
   kill_switch boolean NOT NULL DEFAULT false,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-INSERT INTO public.automation_controls (id, kill_switch) VALUES (true, false);
+INSERT INTO public.automation_controls (id, kill_switch) VALUES (true, false) ON CONFLICT (id) DO NOTHING;
 
-CREATE TABLE public.automation_stop_signals (
+CREATE TABLE IF NOT EXISTS public.automation_stop_signals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   subject_type text NOT NULL CHECK (length(subject_type) BETWEEN 1 AND 40),
   subject_id text NOT NULL CHECK (length(subject_id) BETWEEN 1 AND 200),
@@ -21,9 +21,9 @@ CREATE TABLE public.automation_stop_signals (
   created_at timestamptz NOT NULL DEFAULT now(),
   cleared_at timestamptz
 );
-CREATE INDEX automation_stop_signals_subject_idx ON public.automation_stop_signals (subject_type, subject_id) WHERE cleared_at IS NULL;
+CREATE INDEX IF NOT EXISTS automation_stop_signals_subject_idx ON public.automation_stop_signals (subject_type, subject_id) WHERE cleared_at IS NULL;
 
-CREATE TABLE public.automation_run_claims (
+CREATE TABLE IF NOT EXISTS public.automation_run_claims (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   rule_id uuid NOT NULL REFERENCES public.automation_rules(id) ON DELETE CASCADE,
   subject_type text NOT NULL CHECK (length(subject_type) BETWEEN 1 AND 40),
@@ -40,9 +40,9 @@ CREATE TABLE public.automation_run_claims (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 -- Duplicate prevention: exactly one claim per rule + subject + window.
-CREATE UNIQUE INDEX automation_run_claims_unique ON public.automation_run_claims (rule_id, subject_type, subject_id, window_key);
+CREATE UNIQUE INDEX IF NOT EXISTS automation_run_claims_unique ON public.automation_run_claims (rule_id, subject_type, subject_id, window_key);
 
-CREATE TABLE public.automation_outbox (
+CREATE TABLE IF NOT EXISTS public.automation_outbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   claim_id uuid NOT NULL REFERENCES public.automation_run_claims(id) ON DELETE CASCADE,
   rule_id uuid NOT NULL REFERENCES public.automation_rules(id) ON DELETE CASCADE,
@@ -55,7 +55,7 @@ CREATE TABLE public.automation_outbox (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX automation_outbox_idempotency ON public.automation_outbox (idempotency_key);
+CREATE UNIQUE INDEX IF NOT EXISTS automation_outbox_idempotency ON public.automation_outbox (idempotency_key);
 
 ALTER TABLE public.automation_controls ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.automation_stop_signals ENABLE ROW LEVEL SECURITY;
@@ -70,7 +70,7 @@ GRANT SELECT, INSERT, UPDATE ON public.automation_outbox TO service_role;
 -- Claim one (rule, subject, window). Outcomes: claimed | duplicate | busy | stopped | exhausted | killed.
 -- Race safety: the unique index + ON CONFLICT DO NOTHING decides first insert; reclaiming an expired/failed
 -- claim takes the row lock (FOR UPDATE) so exactly one worker wins the lease.
-CREATE FUNCTION public.automation_claim_run(
+CREATE OR REPLACE FUNCTION public.automation_claim_run(
   p_rule uuid, p_subject_type text, p_subject_id text, p_window text,
   p_worker text DEFAULT NULL, p_lease_seconds int DEFAULT 300, p_max_attempts int DEFAULT 3
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
@@ -114,7 +114,7 @@ BEGIN
   RETURN jsonb_build_object('outcome', 'claimed', 'claimId', c.id, 'attempts', c.attempts + 1);
 END $$;
 
-CREATE FUNCTION public.automation_finish_run(p_claim uuid, p_ok boolean, p_error text DEFAULT NULL)
+CREATE OR REPLACE FUNCTION public.automation_finish_run(p_claim uuid, p_ok boolean, p_error text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 DECLARE c public.automation_run_claims;
 BEGIN
@@ -130,7 +130,7 @@ END $$;
 
 -- Transactional outbox enqueue: re-checks kill switch and stop signals, inserts the outbox row (idempotent on key)
 -- and completes the claim in ONE transaction. Rows are always 'pending'; there is no sender.
-CREATE FUNCTION public.automation_enqueue(
+CREATE OR REPLACE FUNCTION public.automation_enqueue(
   p_claim uuid, p_channel text, p_payload jsonb, p_idempotency_key text
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 DECLARE c public.automation_run_claims; v_id uuid; v_reason text;
@@ -157,7 +157,7 @@ END $$;
 
 -- Outbox write guard: rows can only be CREATED (as 'pending') by automation_enqueue, and plain UPDATE may only cancel a
 -- pending row. 'approved' and 'sent' are reserved for a future approved-sender role/WP and cannot be set by service_role here.
-CREATE FUNCTION public.automation_outbox_guard() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+CREATE OR REPLACE FUNCTION public.automation_outbox_guard() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF COALESCE(current_setting('automation.enqueue', true), '') <> '1' OR NEW.status <> 'pending' THEN
@@ -172,6 +172,7 @@ BEGIN
   END IF;
   RAISE EXCEPTION 'outbox rows may only be cancelled while pending; approval and sending are reserved';
 END $$;
+DROP TRIGGER IF EXISTS automation_outbox_guard ON public.automation_outbox;
 CREATE TRIGGER automation_outbox_guard BEFORE INSERT OR UPDATE ON public.automation_outbox
   FOR EACH ROW EXECUTE FUNCTION public.automation_outbox_guard();
 

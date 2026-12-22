@@ -135,7 +135,7 @@ describe('boundaries (static)', () => {
     expect(crm).toMatch(/guardAutomationRun\(sb,/);
     expect(crm).toMatch(/if \(!guard\.proceed\) return;/);
     const mig = readFileSync('supabase/migrations/20261219000100_automation_foundation.sql', 'utf8');
-    expect(mig).toMatch(/CREATE UNIQUE INDEX automation_run_claims_unique ON public.automation_run_claims \(rule_id, subject_type, subject_id, window_key\)/);
+    expect(mig).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS automation_run_claims_unique ON public.automation_run_claims \(rule_id, subject_type, subject_id, window_key\)/);
     expect(mig.match(/ENABLE ROW LEVEL SECURITY/g)!.length).toBe(4);
     expect(mig).not.toMatch(/GRANT[^;]*\bTO\b[^;]*\b(anon|authenticated|PUBLIC)\b/i);
     expect(mig).toMatch(/octet_length\(.*> 8192/);
