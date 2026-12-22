@@ -51,6 +51,9 @@ Review: branch `feat/content-pack-import` (on `feat/content-studio-refresh` @ `e
 ## WP-SOCIAL-01 — Content Studio port — 2026-12-13
 
 Review: branch `feat/content-studio-refresh` (draft PR #38) holds BB-01..07 on master `e0c4c55`; tsc, 706 tests and build pass; independent QA and security review PASS with no blocker (pre-apply decisions recorded in `docs/BRIGHTBEAN-CONTENT-STUDIO-DELIVERY.md`, notably user-deletion foreign keys). Not merged, migrated or deployed. Next: WP-SOCIAL-02 importer (needs this branch), then owner-gated WP-SOCIAL-03.
+## WP-WA-01 delivery/read receipts — 2026-12-18
+
+IMPLEMENTED on `feat/wa-receipts` (gated by `WA_RECEIPTS_ENABLED`, off by default; migration `20261218000000_whatsapp_delivery_status.sql` NOT applied). Payload shape verified from Evolution source only; live 2.3.7 unobserved (needs owner-approved controlled test message). Pending: apply migration (owner), webhook authentication decision, wire `delivery_status` into the `messages` read action and UI. See `docs/work-packets/active/WP-WA-01.md`.
 
 ## WooCommerce webhook/auth repair — 2026-12-06
 

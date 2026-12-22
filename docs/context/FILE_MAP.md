@@ -121,6 +121,7 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
     { "file": "src/lib/supabase.ts", "purpose": "Supabase client, database types, db helper methods. Browser client falls back to {} if env vars missing.", "envVariables": ["VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY"], "warning": "Never call supabase.from() directly from page components. All Supabase queries must go through /api/* endpoints or use DataContext which wraps with .catch(() => [])." },
     { "file": "src/lib/supabase-service.ts", "purpose": "Additional Supabase service layer" },
     { "file": "src/lib/auth.ts", "purpose": "getAccessToken()/authHeaders() - reads persisted Supabase access token (localStorage dhd_auth) for Authorization: Bearer headers on authenticated API calls" },
+    { "file": "src/lib/whatsapp/receipts.ts", "purpose": "WP-WA-01: parse Evolution messages.update, pure monotonic status reducer (sent<delivered<read, failed explicit), compare-and-set apply to whatsapp_messages.delivery_status", "envVariables": ["WA_RECEIPTS_ENABLED"], "risk": "Fed by an unauthenticated webhook; off unless WA_RECEIPTS_ENABLED=1" },
     { "file": "src/utils/cn.ts", "purpose": "Class name merge utility (clsx/twMerge)" }
   ],
   "database": [
@@ -139,6 +140,8 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
     { "file": "supabase/email_schema.sql", "purpose": "Email and app_settings schema" }
   ],
   "configuration": [
+    { "file": "tests/wa-receipts-handler.test.ts", "purpose": "WP-WA-01 actual handler wiring: inert by default, gated receipt path, upsert path untouched" },
+    { "file": "src/lib/whatsapp/receipts.test.ts", "purpose": "WP-WA-01 parser, reducer (monotonic, idempotent, failed), compare-and-set apply" },
     { "file": "tests/recovery-email.test.ts", "purpose": "Actual reset initiation handler tests: owner/manager role checks, trusted fragment link generation, and sanitized delivery failures" },
     { "file": "tests/recovery-clean.test.ts", "purpose": "Actual recovery completion handler tests: one-time token verification, password update prerequisite, same-user active profile cleanup, sanitized failures, and session isolation" },
     { "file": "tests/recovery-page.test.tsx", "purpose": "React DOM recovery form and public-route tests using jsdom; tests actual user interactions and fetch requests" },
