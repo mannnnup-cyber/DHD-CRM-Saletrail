@@ -43,12 +43,47 @@ export async function executeOperation(caller:any, provider:any, options:{kind:s
     throw new PublishingError(error instanceof PublishingError?error.status:502,uncertain?'Outcome is uncertain. Do not repeat this publication. Reconcile its known provider ID or ask an owner to inspect Studio.':'Provider rejected this operation. Inspect history before preparing a new intent.',uncertain);
   }
 }
+// WP-SOCIAL-02b: an explicit, owner/manager-initiated upload for an imported content-pack draft. The server
+// trusts only its own import map (never client-supplied alt/provenance) and requires the SHA-256 and image
+// facts of the uploaded bytes to equal the mapped pack asset before any claim or provider call is made.
+async function importedAsset(caller:any,provider:any,ref:any,image:{sha256:string;width:number;height:number},mime:string,size:number) {
+  if(!ref||typeof ref!=='object'||Array.isArray(ref)||typeof ref.packId!=='string'||typeof ref.postId!=='string'||typeof ref.variantId!=='string') reject(400,'Import reference is invalid.');
+  const pack=ref.packId;
+  if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(pack)) reject(400,'Invalid pack id.');
+  const status=await rpc(caller.admin,'social_import_status',{p_workspace:provider.workspace,p_actor:caller.actor,p_pack:pack,p_request:null});
+  const row=(status?.items||[]).find((i:any)=>i.packId===pack&&i.postId===ref.postId&&i.variantId===ref.variantId);
+  if(!row?.asset||typeof row.asset!=='object') reject(404,'No imported draft matches this pack image.');
+  const a=row.asset;
+  if(a.sha256!==image.sha256) reject(409,'The selected file does not match this draft\'s pack image (checksum differs). Nothing was uploaded.');
+  if(a.mime!==mime||a.bytes!==size||a.width!==image.width||a.height!==image.height) reject(409,'The selected file does not match the pack image facts (type, size or dimensions). Nothing was uploaded.');
+  return row;
+}
 export async function uploadImage(caller:any,provider:any,input:any) {
   writeGate();provider.permission('upload_media');
   if(typeof input.base64!=='string' || input.base64.length>2796204 || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.base64)) reject(400,'Image encoding is invalid.');
   const bytes=Buffer.from(input.base64,'base64'),mime=input.mime;
-  const image=validateImage(bytes,mime),filename=text(input.filename,180).replace(/[^A-Za-z0-9._ -]/g,'_')||'image';
-  const title=text(input.title,200),alt=text(input.alt,1000);
+  const image=validateImage(bytes,mime);
+  const imported=input.importRef!==undefined?await importedAsset(caller,provider,input.importRef,image,mime,bytes.length):null;
+  // Imported uploads take filename and title from the verified import map, never the browser.
+  const filename=(imported?String(imported.asset.path||'').split('/').pop()||'image':text(input.filename,180)).replace(/[^A-Za-z0-9._ -]/g,'_')||'image';
+  const title=imported?'':text(input.title,200),alt=imported?text(imported.asset.alt,1000):text(input.alt,1000);
+  const record=async(media:any,extra:object)=>{
+    if(!imported) return true;
+    // Provenance/consent come from the import map (manifest), never from the browser; no bytes are stored.
+    const audit=await caller.admin.from('social_audit').insert({workspace_id:provider.workspace,post_id:imported.draftId,actor_id:caller.actor,event:'content_pack_media_uploaded',details:{packId:imported.packId,postId:imported.postId,variantId:imported.variantId,mediaId:media.id,providerId:media.provider_id,sha256:image.sha256,provenance:text(imported.asset.provenance,300),...extra}});
+    return !audit.error;
+  };
+  if(imported) {
+    // Checksum reuse: same workspace + sha256 with compatible facts => no second provider upload and no local rewrite.
+    const existing=await caller.admin.from('social_media').select('*').eq('workspace_id',provider.workspace).eq('sha256',image.sha256).maybeSingle();
+    if(existing.error) reject(503,'Media library is unavailable.');
+    if(existing.data) {
+      const m=existing.data;
+      if(m.mime!==mime||m.bytes!==bytes.length||m.width!==image.width||m.height!==image.height) reject(409,'Existing media with this checksum has incompatible metadata. Inspect the media library.');
+      const provenanceRecorded=await record(m,{reused:true});
+      return {success:true,media:m,reused:true,altStatus:m.alt===alt?'matches_existing':'existing_alt_kept',provenanceRecorded};
+    }
+  }
   const identity=`upload-${image.sha256}`;
   const result=await executeOperation(caller,provider,{kind:'upload',identity,fingerprint:digest({sha256:image.sha256,mime,filename,title,alt}),send:async()=>{
     const form=new FormData();form.set('file',new Blob([new Uint8Array(bytes)],{type:mime}),filename);form.set('title',title);form.set('alt_text',alt);form.set('idempotency_key',identity);return provider.request('/media/','POST',form);
@@ -57,7 +92,10 @@ export async function uploadImage(caller:any,provider:any,input:any) {
   // No signed URLs enter durable storage. Completed processing is checked again before scheduling.
   const saved=await caller.admin.from('social_media').upsert({workspace_id:provider.workspace,provider_id:value.id,sha256:image.sha256,filename,mime,bytes:bytes.length,width:image.width,height:image.height,title,alt,created_by:caller.actor},{onConflict:'workspace_id,sha256'}).select('*').single();
   if(saved.error) reject(503,'Upload succeeded but the local mapping is pending. Refresh history; repeating this same upload will recover its mapping.');
-  return {success:true,media:saved.data};
+  // The provider echoing alt text is the only evidence we have; absence is reported, not hidden.
+  const altStatus=value.alt===alt?'echoed_by_provider':'not_confirmed_by_provider';
+  const provenanceRecorded=await record(saved.data,{reused:false,altStatus});
+  return {success:true,media:saved.data,...(imported?{reused:false,altStatus,provenanceRecorded}:{})};
 }
 export async function schedulePost(caller:any,provider:any,input:any) {
   writeGate(); if(caller.role!=='owner') reject(403,'Only an owner may schedule approved content.');provider.permission('create_posts');provider.permission('publish_directly');
