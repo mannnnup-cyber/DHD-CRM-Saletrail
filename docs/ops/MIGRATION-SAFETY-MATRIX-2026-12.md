@@ -17,10 +17,12 @@ Policy in force: `OWNER-DECISIONS-2026-12.md` D1 (backup waived while testing; p
 | 1 | 20261018000100 brightbean_content_studio (#38) | NEEDS-OWNER-DECISION |
 | 2 | 20261021172932 whatsapp_inbox_read_state (master) | BLOCKED (history mismatch) |
 | 3 | 20261213000100 social_content_pack_import (#40) | NEEDS-OWNER-DECISION (inherits #1) |
-| 4 | 20261217000100 device_tokens (#48) | ADDITIVE-SAFE |
+| 4 | 20261217000100 device_tokens (#48) | ADDITIVE-SAFE content, but NOT idempotent: needs owner acceptance of the D1.3 deviation (see note) |
 | 5 | 20261218000000 whatsapp_delivery_status (#51) | ADDITIVE-SAFE (alters one existing table) |
 | 6 | 20261219000100 automation_foundation (#52) | ADDITIVE-SAFE (prerequisite unverified) |
 | 7 | 20261220000000 ai_reply_drafts (#54) | ADDITIVE-SAFE |
+
+**Idempotence note (owner decision D1.3):** the owner policy allows only additive, idempotent migrations. Migrations 1, 3 and 4 (20261018000100, 20261213000100, 20261217000100) are additive but NOT rerunnable (plain CREATE TABLE/FUNCTION/TRIGGER). They are transactional, so a failed run leaves nothing behind, but a second run fails loudly. Applying them requires either explicit owner acceptance of this deviation, or a follow-up change making them idempotent (IF NOT EXISTS / OR REPLACE / DROP TRIGGER IF EXISTS on their own objects) followed by delta review of the affected PRs (#38, #40, #48). Migrations 5, 6 and 7 are idempotent.
 
 Proposed apply order (explicit, never CLI auto-order): 1, 3, 4, 5, 6, 7; item 2 only after reconciliation. Items 4-7 do not depend on 1 or 3.
 

@@ -31,10 +31,10 @@ where table_schema='public' and table_name='whatsapp_inbox_receipts' order by or
 
 -- Q3. Constraints, FKs and delete rules
 select conname, contype, pg_get_constraintdef(oid) from pg_constraint
-where conrelid = 'public.whatsapp_inbox_receipts'::regclass order by conname;
+where conrelid = to_regclass('public.whatsapp_inbox_receipts') order by conname;
 
 -- Q4. RLS, index, grants
-select relrowsecurity, relforcerowsecurity from pg_class where oid='public.whatsapp_inbox_receipts'::regclass;
+select relrowsecurity, relforcerowsecurity from pg_class where oid = to_regclass('public.whatsapp_inbox_receipts');
 select indexname, indexdef from pg_indexes where schemaname='public' and tablename='whatsapp_inbox_receipts';
 select grantee, privilege_type from information_schema.role_table_grants
 where table_schema='public' and table_name='whatsapp_inbox_receipts' order by grantee, privilege_type;

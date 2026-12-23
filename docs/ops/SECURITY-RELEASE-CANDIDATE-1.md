@@ -10,7 +10,7 @@ All 19 are DRAFT and unmerged. Review evidence: "S/Q" = independent security / Q
 
 | PR | Head SHA | Base | Review evidence | Migration |
 |---|---|---|---|---|
-| #37 docs | 2bdd5d52931ed5fd93f5add6d76d8b78e700e832 (moves when docs are pushed, including this file) | master | QA docs only | none |
+| #37 docs | docs branch tip (moves with every docs push, including this file; read it with `gh api repos/mannnnup-cyber/DHD-CRM-Saletrail/pulls/37 --jq .head.sha`; last verified 85d8494 before this correction) | master | QA docs only | none |
 | #38 studio | 960c060459a2ca9a4532d737afce1973a7228c4c | master | S/Q PASS @960c060 | 20261018000100 |
 | #39 cron lenient | 62ed97b378359f22334531671ccd4687823fec36 | master | S/Q PASS | none |
 | #40 importer | 6aaea3e0cb7428e7e49e6e409187c6dfb3b105a0 | #38 branch | S/Q PASS | 20261213000100 |
@@ -60,7 +60,7 @@ Ordering risks (PROPOSAL needs the owner's call): (a) #42 strict cron on its own
 3. `CRON_SECRET` generated and stored only in Vercel Production env (value never in chat/commits); confirm Production scope, not Preview.
 4. Confirm `SUPABASE_SECRET_KEY` present in Production (new code uses it; legacy service-role fallback remains).
 5. Record the current production deployment URL/ID (rollback target) and current env var names (not values).
-6. Confirm all flags unset: `DEVICE_TOKEN_ENFORCE`, `WA_RECEIPTS_ENABLED`, `AUTOMATION_CLAIMS_ENABLED`, `FOLLOPS_AI_DRAFTS_ENABLED`, `SOCIAL_PUBLISHING_WRITES_ENABLED`, `SOCIAL_AI_ENABLED`, `WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION`.
+6. Confirm all flags unset: `DEVICE_TOKEN_ENFORCE`, `WA_RECEIPTS_ENABLED`, `AUTOMATION_CLAIMS_ENABLED`, `FOLLOPS_AI_DRAFTS_ENABLED`, `SOCIAL_PUBLISHING_WRITES_ENABLED`, `SOCIAL_AI_ENABLED`, `WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION`, `WHATSAPP_LABEL_WRITES_ENABLED`. Exact values read by the code: `DEVICE_TOKEN_ENFORCE === 'true'`, `WA_RECEIPTS_ENABLED === '1'`, the others `=== 'true'`; anything else (including unset) means off.
 7. Open owner decisions answered or accepted (section 8).
 8. Companion plan chosen (section 6); `npm ci`, `tsc`, `vitest`, `build` re-run at the exact heads to be merged.
 9. Choose a low-traffic window; have a rep and a manager login available for checks.
@@ -78,7 +78,7 @@ Run after each step that deployed. Paths and parameter spellings follow the test
 | Analyze anonymous | `curl -si "$BASE/api/crm?target=analyze"` | 401 |
 | Response times | anon / rep / manager on `/api/crm?target=ops&action=responseTimes` | 401 / 403 (manager-only, per matrix) / 200 |
 | Recordings list | anon / session on `/api/recordings?action=listRecordings` | 401 / 200 |
-| Forwarding command (POST) anonymous | `curl -si -X POST "$BASE/api/whatsapp?action=sendForwardCommand" -H 'Content-Type: application/json' -d '{"devicePhone":"1876555010 1","command":"forward_enable","targetNumber":"18765550102"}'` (synthetic numbers) | 401 in both enforcement modes (after S6) |
+| Forwarding command (POST) anonymous | `curl -si -X POST "$BASE/api/whatsapp?action=sendForwardCommand" -H 'Content-Type: application/json' -d '{"devicePhone":"18765550101","command":"forward_enable","targetNumber":"18765550102"}'` (synthetic numbers) | 401 in both enforcement modes (after S6) |
 | Forwarding as rep / bound-token / unbound-token | same with `$REP` / `$TOKEN` / token for another phone | 403 / 200 only for the bound phone (use a test phone) / 403 |
 | Forwarding bad target | session with `targetNumber":"12+345*67#89"` | 400 |
 | Forward status | anonymous without `phone`; anonymous with `phone` (enforce off); `$TOKEN` matching phone; `$TOKEN` wrong phone | 401; 200 filtered (counted in logs); 200 filtered; 403 |
@@ -86,7 +86,7 @@ Run after each step that deployed. Paths and parameter spellings follow the test
 | Call logs | `getGSMCalls` anonymous (with and without `phone`) / device token / manager | 401 / 401 / 200 |
 | Device actions (#48) | `addGSMCall`, `getDeviceCommands` with no credential / bad token / valid token | 200 + log line while enforce off / 401 / 200 |
 | Cron route, `CRON_SECRET` set | `curl -si "$BASE/api/crm?target=automation&action=run"` anonymous; with `Authorization: Bearer <CRON_SECRET>` (owner runs locally, does not paste) | 401; 200 |
-| Cron route, secret unset, after #42 | anonymous | 401 or 503 (503 = unconfigured); the scheduled 09:00 UTC run would fail. Before #42 (lenient, #39): open, 200 |
+| Cron route, secret unset, after #42 | anonymous | 401 (strict verifyCron fails, then the session check returns 401; never 503); the scheduled 09:00 UTC run would fail. Before #42 (lenient, #39): open, 200 |
 | Run now | Settings > Run now as owner/manager (needs #49) | succeeds |
 | Flags off | read Vercel env names; `getDeviceCommands` still 200 anonymously | no flag set; log-only behaviour present |
 | 12 functions | Vercel deployment "Functions" tab or build output lists exactly: contacts, crm, email, recordings, recovery-clear, settings, social, tasks, users, whatsapp, woocommerce-webhook, woocommerce | 12 |
@@ -112,7 +112,7 @@ General: flags stay off; migrations are NOT rolled back automatically.
    - 20261218000000: `alter table public.whatsapp_messages drop column delivery_status, drop column delivery_status_at;` (loses receipt data written since)
    - 20261217000100: `drop trigger device_tokens_guard on public.device_tokens; drop function public.device_tokens_guard(); drop table public.device_tokens;` (devices need new tokens)
    - 20261213000100: `drop trigger social_import_approval_media on public.social_approvals; drop function public.social_import_pack(uuid,uuid,jsonb), public.social_import_status(uuid,uuid,text,uuid), public.social_import_require_media(); drop table public.social_import_map, public.social_import_runs;`
-   - 20261018000100: drop its 6 functions and 13 tables (see matrix) in FK order. Destroys all studio content.
+   - 20261018000100: drop its 6 functions and 13 tables (exact objects listed in MIGRATION-SAFETY-MATRIX-2026-12.md section 1; drop children before parents). 20261213000100 (content-pack import) must be rolled back FIRST because it depends on the studio tables. Destroys all studio content.
    - 20261021172932: do not touch until reconciled.
    Limits: nothing created by these migrations can be restored after a drop; anything that was not created by them (contacts, deals, chats, settings, integration config) is never touched by the statements above, and nothing above needs to be run for a code rollback because the new tables are inert when unused.
 
