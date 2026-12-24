@@ -3,6 +3,8 @@
 ## WP-SEC-05 device tokens (server side) — 2026-12-17
 IMPLEMENTED LOCALLY (branch `feat/device-token`, based on `fix/media-proxy-ssrf` a7c7db6; not merged, deployed or migrated; Security + QA review pending): per-device bearer tokens for companion endpoints and `api/recordings.ts`, enforce flag default off, owner-only token management. NEXT: companion-app patch (separate repo branch, owner builds APK), then rollout per the WP. Evidence: `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
 
+UPDATE 2026-12-24: device_tokens migration rewritten to be safely repeatable (verification block, idempotent statements); still unapplied; real-PG test added (`FOLLOPS_TEST_PG_URL`).
+
 ## WP-SEC-04 mediaProxy SSRF — 2026-12-17
 IMPLEMENTED LOCALLY (branch `fix/media-proxy-ssrf`, based on `fix/scrape-ssrf-guard` 49912c0; not merged or deployed; Security + QA review pending): `mediaProxy` URL mode relays only URLs exactly equal to a stored `whatsapp_messages.media_url` or on the configured Evolution host, fetched via new `safeFetchMedia` (public IPs, pinned, revalidated redirects, media types, 4.4MB cap). Optional owner flag `WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION` (default off) exempts exactly the Evolution host:port. See `docs/work-packets/planning/WP-SEC-04-MEDIAPROXY-SSRF.md`.
 

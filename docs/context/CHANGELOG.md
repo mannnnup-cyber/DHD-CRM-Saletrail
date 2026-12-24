@@ -4,6 +4,7 @@ Entries are newest first. Each entry covers a development session or sprint.
 
 ## 2026-12-17 — WP-SEC-05 per-device tokens (branch `feat/device-token`, local, server side, not deployed)
 
+- **Security (WP-SEC-05 migration):** `20261217000100_device_tokens.sql` made safely repeatable and additive (IF NOT EXISTS table/index, CREATE OR REPLACE guard, trigger recreated, idempotent RLS/grants) with a verification block that aborts with a clear error on an incompatible existing `device_tokens` table. Still not applied to hosted. New real-PostgreSQL test `tests/device-tokens-migration.pg.test.ts` (opt-in via `FOLLOPS_TEST_PG_URL`).
 - **Security:** companion endpoints (`addGSMCall`, `addWhatsAppCall`, `getDeviceCommands`, `ackCommand`, recordings `uploadRecording`) accept per-device bearer tokens (`device_tokens`, hashed, optional phone binding). Enforcement is off by default (`DEVICE_TOKEN_ENFORCE=true` to enable); tokenless calls are counted in logs; bad/revoked tokens are always 401. `api/recordings.ts` list/transcript need a session, transcribe needs owner/manager. Owner-only create/list/revoke actions plus a small panel in Companion connect. Migration not applied. `getTranscript` is limited to the caller's own recordings for non-managers; `devicePhone` is required when creating a token. Details and rollout: `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
 
 ## 2026-12-17 — WP-SEC-04 WhatsApp mediaProxy SSRF (branch `fix/media-proxy-ssrf`, local, not deployed)
