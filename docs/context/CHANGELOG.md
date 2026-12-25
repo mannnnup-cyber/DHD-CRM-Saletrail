@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-25 — WP-SOCIAL-01: Content Studio migration made safely repeatable (PR #38, not applied on hosted)
+
+- **What:** `supabase/migrations/20261018000100_brightbean_content_studio.sql` edited in place (never applied). Tables/indexes use `IF NOT EXISTS`, functions `CREATE OR REPLACE`, seeds `ON CONFLICT DO NOTHING`; a session-local verifier (dropped at the end) checks every existing same-named table for columns, types, nullability, PK/unique/FK/check constraints and raises a clear exception if incompatible (transaction rolls back, nothing partial). Also rejects incompatible existing indexes, SECURITY DEFINER same-named functions and any pre-existing RLS policy on the 13 tables.
+- **Policy:** additive only; no pre-existing table is altered or dropped; existing rows, settings and customer records preserved. Clean-install catalog is identical to the previous migration (asserted).
+- **Proof:** `tests/content-studio-migration-repeatable.pg.test.ts` (skipped unless `FOLLOPS_TEST_PG_URL`) on a throwaway PostgreSQL 16: clean, 2x/3x, partial, incompatible, data preservation, rollback, grants/RLS, 7 mutation proofs. No hosted access.
+
 ## 2026-12-13 — WP-SOCIAL-01: Content Studio ported onto current master (branch `feat/content-studio-refresh`, draft PR, not merged or deployed)
 
 - **What:** BB-01..BB-07 of `feat/brightbean-content-studio` (`d38b7e7`, `6ac7bac`, `ca8d86d`, `40429fc`, `3bbeb8a`, `c38d741`, `7315ec2`) cherry-picked onto master `e0c4c55`: authenticated readiness, workspace drafts, revisions, owner approval, per-destination idempotent claims, calendar and delivery verification, brand/campaign/AI drafting, analytics, additive migration `20261018000100_brightbean_content_studio.sql` (authored, **not applied**).

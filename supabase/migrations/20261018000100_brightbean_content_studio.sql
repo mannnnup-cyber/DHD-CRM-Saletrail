@@ -1,28 +1,95 @@
--- Additive only. Authenticated browser roles have no direct access. Server validates
--- fresh Auth identity, then RPC rechecks canonical role and workspace membership.
+-- Safely repeatable (additive only): every object is created idempotently and an existing same-named
+-- table that does not match the expected shape aborts the whole transaction with a clear error. Nothing
+-- pre-existing is altered or dropped; existing rows (settings, integrations, customers, social data) are kept.
+-- Authenticated browser roles have no direct access. Server validates fresh Auth identity, then RPC
+-- rechecks canonical role and workspace membership.
 begin;
-create table public.social_workspaces (
+
+-- Session-local verifier (lives in pg_temp, dropped at the end of this migration).
+create function pg_temp.social_verify(p_table text, p_cols text, p_cons text) returns void language plpgsql as $f$
+declare rel oid:=to_regclass('public.'||p_table); line text; parts text[]; v_type text; v_nn boolean; names text[]:='{}'; x text; ok boolean; tbl text; act text; col text;
+begin
+ if rel is null or (select relkind from pg_catalog.pg_class where oid=rel)<>'r' then raise exception 'social migration: public.% is not an ordinary table', p_table; end if;
+ for line in select trim(l) from regexp_split_to_table(p_cols,E'\n') l where trim(l)<>'' loop
+  parts:=string_to_array(line,'|'); names:=names||parts[1];
+  select format_type(a.atttypid,a.atttypmod),a.attnotnull into v_type,v_nn from pg_catalog.pg_attribute a where a.attrelid=rel and a.attname=parts[1] and a.attnum>0 and not a.attisdropped;
+  if not found then raise exception 'social migration: existing table public.% is incompatible: missing column %', p_table, parts[1]; end if;
+  if v_type<>parts[2] then raise exception 'social migration: existing table public.% is incompatible: column % has type % (expected %)', p_table, parts[1], v_type, parts[2]; end if;
+  if v_nn<>(parts[3]='t') then raise exception 'social migration: existing table public.% is incompatible: column % nullability differs (expected not null = %)', p_table, parts[1], parts[3]; end if;
+ end loop;
+ for x in select a.attname::text from pg_catalog.pg_attribute a where a.attrelid=rel and a.attnum>0 and not a.attisdropped and a.attnotnull and not a.atthasdef and a.attidentity='' and a.attgenerated='' and a.attname::text<>all(names) loop
+  raise exception 'social migration: existing table public.% is incompatible: unexpected required column % without default', p_table, x;
+ end loop;
+ for line in select trim(l) from regexp_split_to_table(p_cons,E'\n') l where trim(l)<>'' loop
+  parts:=string_to_array(line,'|');
+  if parts[1] in ('p','u') then
+   select exists(select 1 from pg_catalog.pg_constraint c where c.conrelid=rel and c.contype=parts[1]::"char" and (select array_agg(a.attname::text order by a.attname::text) from pg_catalog.pg_attribute a where a.attrelid=rel and a.attnum=any(c.conkey))=(select array_agg(y order by y) from unnest(string_to_array(parts[2],',')) y)) into ok;
+   if not ok then raise exception 'social migration: existing table public.% is incompatible: missing % constraint on (%)', p_table, case parts[1] when 'p' then 'primary key' else 'unique' end, parts[2]; end if;
+  elsif parts[1]='f' then
+   col:=split_part(parts[2],'>',1); tbl:=split_part(split_part(parts[2],'>',2),':',1); act:=nullif(split_part(parts[2],':',2),'');
+   select exists(select 1 from pg_catalog.pg_constraint c where c.conrelid=rel and c.contype='f' and c.confrelid=to_regclass('public.'||tbl) and c.conkey=array[(select a.attnum from pg_catalog.pg_attribute a where a.attrelid=rel and a.attname=col)]::int2[] and (act is null or c.confdeltype=act::"char")) into ok;
+   if not ok then raise exception 'social migration: existing table public.% is incompatible: missing foreign key % -> public.% %', p_table, col, tbl, coalesce(' (on delete action '||act||')',''); end if;
+  elsif parts[1]='c' then
+   select exists(select 1 from pg_catalog.pg_constraint c where c.conrelid=rel and c.contype='c' and position(lower(parts[2]) in lower(pg_get_constraintdef(c.oid)))>0) into ok;
+   if not ok then raise exception 'social migration: existing table public.% is incompatible: missing check constraint containing "%"', p_table, parts[2]; end if;
+  elsif parts[1]='i' then
+   select exists(select 1 from pg_catalog.pg_attribute a where a.attrelid=rel and a.attname=parts[2] and a.attidentity='a') into ok;
+   if not ok then raise exception 'social migration: existing table public.% is incompatible: column % is not GENERATED ALWAYS AS IDENTITY', p_table, parts[2]; end if;
+  end if;
+ end loop;
+end $f$;
+create table if not exists public.social_workspaces (
  id uuid primary key, name text not null, timezone text not null default 'America/Jamaica' check(timezone='America/Jamaica'),
  accounts jsonb not null default '[]', created_at timestamptz not null default now()
 );
-insert into public.social_workspaces(id,name) values ('0b8f55a0-f110-4504-8e16-c9b6c79c5726','Dirty Hand Designs');
-create table public.social_memberships (
+do $$ begin perform pg_temp.social_verify('social_workspaces', $s$id|uuid|t
+name|text|t
+timezone|text|t
+accounts|jsonb|t
+created_at|timestamp with time zone|t$s$, $s$p|id
+c|America/Jamaica$s$); end $$;
+insert into public.social_workspaces(id,name) values ('0b8f55a0-f110-4504-8e16-c9b6c79c5726','Dirty Hand Designs') on conflict do nothing;
+create table if not exists public.social_memberships (
  workspace_id uuid references public.social_workspaces(id), actor_id uuid references public.user_profiles(id),
  created_at timestamptz not null default now(), primary key(workspace_id,actor_id)
 );
-create table public.social_brands (
+do $$ begin perform pg_temp.social_verify('social_memberships', $s$workspace_id|uuid|t
+actor_id|uuid|t
+created_at|timestamp with time zone|t$s$, $s$p|workspace_id,actor_id
+f|workspace_id>social_workspaces
+f|actor_id>user_profiles$s$); end $$;
+create table if not exists public.social_brands (
  workspace_id uuid primary key references public.social_workspaces(id), profile jsonb not null,
  version integer not null default 1, updated_by uuid references public.user_profiles(id), updated_at timestamptz not null default now()
 );
+do $$ begin perform pg_temp.social_verify('social_brands', $s$workspace_id|uuid|t
+profile|jsonb|t
+version|integer|t
+updated_by|uuid|f
+updated_at|timestamp with time zone|t$s$, $s$p|workspace_id
+f|workspace_id>social_workspaces
+f|updated_by>user_profiles$s$); end $$;
 insert into public.social_brands(workspace_id,profile) values ('0b8f55a0-f110-4504-8e16-c9b6c79c5726',
- '{"name":"Dirty Hand Designs","description":"Custom shirts, uniforms and gifts; printing and embroidery in Kingston, Jamaica.","products":"Custom shirts, uniforms, caps, aprons, personalised gifts","audiences":"Businesses and teams","voice":"Clear, friendly and practical","terminology":"","themes":"Team branding; finished work; ordering guidance","callsToAction":"DM QUOTE with item, quantity and preferred date","restrictions":"Do not invent prices, discounts, availability, testimonials or delivery dates."}');
-create table public.social_campaigns (
+ '{"name":"Dirty Hand Designs","description":"Custom shirts, uniforms and gifts; printing and embroidery in Kingston, Jamaica.","products":"Custom shirts, uniforms, caps, aprons, personalised gifts","audiences":"Businesses and teams","voice":"Clear, friendly and practical","terminology":"","themes":"Team branding; finished work; ordering guidance","callsToAction":"DM QUOTE with item, quantity and preferred date","restrictions":"Do not invent prices, discounts, availability, testimonials or delivery dates."}') on conflict do nothing;
+create table if not exists public.social_campaigns (
  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.social_workspaces(id),
  name text not null check(length(name) between 1 and 120), objective text not null default '',
  starts_on date, ends_on date, created_by uuid references public.user_profiles(id), updated_at timestamptz not null default now(),
  check(ends_on is null or starts_on is null or ends_on>=starts_on)
 );
-create table public.social_media (
+do $$ begin perform pg_temp.social_verify('social_campaigns', $s$id|uuid|t
+workspace_id|uuid|t
+name|text|t
+objective|text|t
+starts_on|date|f
+ends_on|date|f
+created_by|uuid|f
+updated_at|timestamp with time zone|t$s$, $s$p|id
+f|workspace_id>social_workspaces
+f|created_by>user_profiles
+c|length(name)
+c|ends_on >= starts_on$s$); end $$;
+create table if not exists public.social_media (
  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.social_workspaces(id),
  provider_id uuid not null, sha256 text not null check(sha256 ~ '^[0-9a-f]{64}$'), version integer not null default 1,
  filename text not null, mime text not null check(mime in ('image/jpeg','image/png')), bytes integer not null check(bytes between 1 and 2097152),
@@ -30,24 +97,87 @@ create table public.social_media (
  title text not null default '', alt text not null default '', created_by uuid references public.user_profiles(id), created_at timestamptz not null default now(),
  unique(workspace_id,provider_id), unique(workspace_id,sha256)
 );
-create table public.social_posts (
+do $$ begin perform pg_temp.social_verify('social_media', $s$id|uuid|t
+workspace_id|uuid|t
+provider_id|uuid|t
+sha256|text|t
+version|integer|t
+filename|text|t
+mime|text|t
+bytes|integer|t
+width|integer|t
+height|integer|t
+title|text|t
+alt|text|t
+created_by|uuid|f
+created_at|timestamp with time zone|t$s$, $s$p|id
+u|workspace_id,provider_id
+u|workspace_id,sha256
+f|workspace_id>social_workspaces
+f|created_by>user_profiles
+c|[0-9a-f]{64}
+c|image/jpeg
+c|2097152
+c|width
+c|height$s$); end $$;
+create table if not exists public.social_posts (
  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.social_workspaces(id),
  created_by uuid not null references public.user_profiles(id), campaign_id uuid references public.social_campaigns(id),
  version integer not null default 1, snapshot jsonb not null, fingerprint text not null,
  state text not null default 'draft' check(state in ('draft','awaiting_approval','approved','scheduled','publishing','published','failed','cancelled','uncertain','partial')),
  scheduled_at timestamptz, updated_at timestamptz not null default now(), created_at timestamptz not null default now()
 );
-create index social_posts_calendar on public.social_posts(workspace_id,scheduled_at,id);
-create table public.social_revisions (
+do $$ begin perform pg_temp.social_verify('social_posts', $s$id|uuid|t
+workspace_id|uuid|t
+created_by|uuid|t
+campaign_id|uuid|f
+version|integer|t
+snapshot|jsonb|t
+fingerprint|text|t
+state|text|t
+scheduled_at|timestamp with time zone|f
+updated_at|timestamp with time zone|t
+created_at|timestamp with time zone|t$s$, $s$p|id
+f|workspace_id>social_workspaces
+f|created_by>user_profiles
+f|campaign_id>social_campaigns
+c|awaiting_approval
+c|partial$s$); end $$;
+create index if not exists social_posts_calendar on public.social_posts(workspace_id,scheduled_at,id);
+do $$ begin
+ if not exists(select 1 from pg_catalog.pg_indexes where schemaname='public' and tablename='social_posts' and indexname='social_posts_calendar' and indexdef ilike '%btree (workspace_id, scheduled_at, id)%' and indexdef not ilike 'create unique%') then
+  raise exception 'social migration: existing index public.social_posts_calendar is incompatible (expected btree (workspace_id, scheduled_at, id) on social_posts)';
+ end if;
+end $$;
+create table if not exists public.social_revisions (
  post_id uuid references public.social_posts(id), version integer, snapshot jsonb not null, fingerprint text not null,
  actor_id uuid not null references public.user_profiles(id), created_at timestamptz not null default now(), primary key(post_id,version)
 );
-create table public.social_approvals (
+do $$ begin perform pg_temp.social_verify('social_revisions', $s$post_id|uuid|t
+version|integer|t
+snapshot|jsonb|t
+fingerprint|text|t
+actor_id|uuid|t
+created_at|timestamp with time zone|t$s$, $s$p|post_id,version
+f|post_id>social_posts
+f|actor_id>user_profiles$s$); end $$;
+create table if not exists public.social_approvals (
  id uuid primary key default gen_random_uuid(), post_id uuid not null references public.social_posts(id), version integer not null,
  fingerprint text not null, actor_id uuid not null references public.user_profiles(id), decision text not null check(decision in ('approved','rejected')),
  created_at timestamptz not null default now(), unique(post_id,version,decision)
 );
-create table public.social_operations (
+do $$ begin perform pg_temp.social_verify('social_approvals', $s$id|uuid|t
+post_id|uuid|t
+version|integer|t
+fingerprint|text|t
+actor_id|uuid|t
+decision|text|t
+created_at|timestamp with time zone|t$s$, $s$p|id
+u|post_id,version,decision
+f|post_id>social_posts
+f|actor_id>user_profiles
+c|rejected$s$); end $$;
+create table if not exists public.social_operations (
  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.social_workspaces(id),
  post_id uuid references public.social_posts(id), version integer, account_id uuid, kind text not null check(kind in ('upload','create_schedule','update','cancel','reconcile')),
  identity text not null, request_fingerprint text not null, state text not null default 'in_flight' check(state in ('in_flight','succeeded','failed','uncertain')),
@@ -55,30 +185,121 @@ create table public.social_operations (
  provider_id uuid, result jsonb, error_class text, actor_id uuid not null references public.user_profiles(id),
  created_at timestamptz not null default now(), updated_at timestamptz not null default now(), unique(workspace_id,identity)
 );
-create table public.social_deliveries (
+do $$ begin perform pg_temp.social_verify('social_operations', $s$id|uuid|t
+workspace_id|uuid|t
+post_id|uuid|f
+version|integer|f
+account_id|uuid|f
+kind|text|t
+identity|text|t
+request_fingerprint|text|t
+state|text|t
+attempts|integer|t
+lease_token|uuid|t
+lease_until|timestamp with time zone|t
+provider_id|uuid|f
+result|jsonb|f
+error_class|text|f
+actor_id|uuid|t
+created_at|timestamp with time zone|t
+updated_at|timestamp with time zone|t$s$, $s$p|id
+u|workspace_id,identity
+f|workspace_id>social_workspaces
+f|post_id>social_posts
+f|actor_id>user_profiles
+c|reconcile
+c|uncertain$s$); end $$;
+create table if not exists public.social_deliveries (
  post_id uuid references public.social_posts(id), version integer not null, account_id uuid, platform text not null check(platform in ('instagram','facebook')),
  provider_id uuid not null, status text not null, native_id text, published_at timestamptz, error_class text,
  verified_at timestamptz not null default now(), observed_at timestamptz not null default now(), primary key(post_id,version,account_id)
 );
-create unique index social_one_create_per_target on public.social_operations(post_id,version,account_id) where kind='create_schedule';
-create table public.social_audit (
+do $$ begin perform pg_temp.social_verify('social_deliveries', $s$post_id|uuid|t
+version|integer|t
+account_id|uuid|t
+platform|text|t
+provider_id|uuid|t
+status|text|t
+native_id|text|f
+published_at|timestamp with time zone|f
+error_class|text|f
+verified_at|timestamp with time zone|t
+observed_at|timestamp with time zone|t$s$, $s$p|post_id,version,account_id
+f|post_id>social_posts
+c|instagram$s$); end $$;
+create unique index if not exists social_one_create_per_target on public.social_operations(post_id,version,account_id) where kind='create_schedule';
+do $$ begin
+ if not exists(select 1 from pg_catalog.pg_indexes where schemaname='public' and tablename='social_operations' and indexname='social_one_create_per_target' and indexdef ilike 'create unique index%' and indexdef ilike '%(post_id, version, account_id)%' and indexdef ilike '%create_schedule%') then
+  raise exception 'social migration: existing index public.social_one_create_per_target is incompatible (expected unique (post_id, version, account_id) where kind = create_schedule)';
+ end if;
+end $$;
+create table if not exists public.social_audit (
  id bigint generated always as identity primary key, workspace_id uuid not null references public.social_workspaces(id),
  post_id uuid references public.social_posts(id), actor_id uuid not null references public.user_profiles(id), event text not null,
  details jsonb not null default '{}', created_at timestamptz not null default now()
 );
-create table public.social_attributions (
+do $$ begin perform pg_temp.social_verify('social_audit', $s$id|bigint|t
+workspace_id|uuid|t
+post_id|uuid|f
+actor_id|uuid|t
+event|text|t
+details|jsonb|t
+created_at|timestamp with time zone|t$s$, $s$p|id
+i|id
+f|workspace_id>social_workspaces
+f|post_id>social_posts
+f|actor_id>user_profiles$s$); end $$;
+create table if not exists public.social_attributions (
  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.social_workspaces(id),
  campaign_id uuid not null references public.social_campaigns(id), contact_id uuid references public.contacts(id) on delete set null, deal_id uuid references public.deals(id) on delete set null,
  -- Keep historical evidence without preventing normal CRM record deletion.
  evidence text not null check(length(evidence) between 1 and 1000), created_by uuid not null references public.user_profiles(id), created_at timestamptz not null default now()
 );
-create table public.social_ai_suggestions (
+do $$ begin perform pg_temp.social_verify('social_attributions', $s$id|uuid|t
+workspace_id|uuid|t
+campaign_id|uuid|t
+contact_id|uuid|f
+deal_id|uuid|f
+evidence|text|t
+created_by|uuid|t
+created_at|timestamp with time zone|t$s$, $s$p|id
+f|workspace_id>social_workspaces
+f|campaign_id>social_campaigns
+f|contact_id>contacts:n
+f|deal_id>deals:n
+f|created_by>user_profiles
+c|length(evidence)$s$); end $$;
+create table if not exists public.social_ai_suggestions (
  id uuid primary key, workspace_id uuid not null references public.social_workspaces(id), actor_id uuid not null references public.user_profiles(id),
  kind text not null, prompt_fingerprint text not null, state text not null default 'pending' check(state in ('pending','completed','failed')),
  output text, created_at timestamptz not null default now()
 );
+do $$ begin perform pg_temp.social_verify('social_ai_suggestions', $s$id|uuid|t
+workspace_id|uuid|t
+actor_id|uuid|t
+kind|text|t
+prompt_fingerprint|text|t
+state|text|t
+output|text|f
+created_at|timestamp with time zone|t$s$, $s$p|id
+f|workspace_id>social_workspaces
+f|actor_id>user_profiles
+c|completed$s$); end $$;
 
-create function public.social_require_actor(p_workspace uuid,p_actor uuid,p_owner boolean default false) returns text
+-- Existing same-named functions must be the invoker-security plpgsql shape this migration owns.
+do $$ declare f record; begin
+ for f in select * from (values
+  ('social_require_actor(uuid,uuid,boolean)','text'),('social_command(uuid,uuid,text,jsonb)','jsonb'),
+  ('social_claim(uuid,uuid,text,text,text,uuid,integer,uuid)','jsonb'),('social_finish(uuid,uuid,uuid,uuid,text,uuid,jsonb,text)','jsonb'),
+  ('social_recover(uuid,uuid,uuid,jsonb)','jsonb'),('social_report(uuid,uuid)','jsonb')) v(sig,ret) loop
+  if to_regprocedure('public.'||f.sig) is not null and exists(select 1 from pg_catalog.pg_proc p where p.oid=to_regprocedure('public.'||f.sig) and (p.prosecdef or p.prorettype<>f.ret::regtype or p.prolang<>(select oid from pg_catalog.pg_language where lanname='plpgsql'))) then
+   raise exception 'social migration: existing function public.% is incompatible (must be plpgsql, SECURITY INVOKER, returns %)', f.sig, f.ret;
+  end if;
+ end loop;
+end $$;
+
+
+create or replace function public.social_require_actor(p_workspace uuid,p_actor uuid,p_owner boolean default false) returns text
 language plpgsql security invoker set search_path='' as $$
 declare r text;
 begin
@@ -88,7 +309,7 @@ begin
  return r;
 end $$;
 
-create function public.social_command(p_workspace uuid,p_actor uuid,p_action text,p_input jsonb) returns jsonb
+create or replace function public.social_command(p_workspace uuid,p_actor uuid,p_action text,p_input jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare r text; p public.social_posts; v_snapshot jsonb; v_media jsonb; v_digest text; v_id uuid; c public.social_campaigns;
 begin
@@ -174,7 +395,7 @@ begin
  return to_jsonb(p);
 end $$;
 
-create function public.social_claim(p_workspace uuid,p_actor uuid,p_kind text,p_identity text,p_fingerprint text,p_post uuid default null,p_version integer default null,p_account uuid default null) returns jsonb
+create or replace function public.social_claim(p_workspace uuid,p_actor uuid,p_kind text,p_identity text,p_fingerprint text,p_post uuid default null,p_version integer default null,p_account uuid default null) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare o public.social_operations; p public.social_posts; known_provider uuid;
 begin
@@ -211,7 +432,7 @@ begin
  return jsonb_build_object('dispatch',true,'operation',to_jsonb(o));
 end $$;
 
-create function public.social_finish(p_workspace uuid,p_actor uuid,p_operation uuid,p_token uuid,p_state text,p_provider uuid,p_result jsonb,p_error text default null) returns jsonb
+create or replace function public.social_finish(p_workspace uuid,p_actor uuid,p_operation uuid,p_token uuid,p_state text,p_provider uuid,p_result jsonb,p_error text default null) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare o public.social_operations; p public.social_posts; child jsonb; v_state text;
 begin
@@ -254,7 +475,7 @@ begin
  return to_jsonb(o);
 end $$;
 
-create function public.social_recover(p_workspace uuid,p_actor uuid,p_operation uuid,p_result jsonb) returns jsonb
+create or replace function public.social_recover(p_workspace uuid,p_actor uuid,p_operation uuid,p_result jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare o public.social_operations; p public.social_posts; token uuid:=gen_random_uuid();
 begin
@@ -271,7 +492,7 @@ begin
  return public.social_finish(p_workspace,p_actor,o.id,token,'succeeded',(p_result->>'id')::uuid,p_result,null);
 end $$;
 
-create function public.social_report(p_workspace uuid,p_actor uuid) returns jsonb
+create or replace function public.social_report(p_workspace uuid,p_actor uuid) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 begin
  perform public.social_require_actor(p_workspace,p_actor);
@@ -293,4 +514,10 @@ revoke all on function public.social_require_actor(uuid,uuid,boolean),public.soc
 grant execute on function public.social_require_actor(uuid,uuid,boolean),public.social_command(uuid,uuid,text,jsonb),public.social_claim(uuid,uuid,text,text,text,uuid,integer,uuid),public.social_finish(uuid,uuid,uuid,uuid,text,uuid,jsonb,text),public.social_recover(uuid,uuid,uuid,jsonb) to service_role;
 revoke all on function public.social_report(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.social_report(uuid,uuid) to service_role;
+-- These tables ship with RLS enabled and no policies; any policy found on them would widen access.
+do $$ declare pol record; begin
+ select * into pol from pg_catalog.pg_policies where schemaname='public' and tablename in ('social_workspaces','social_memberships','social_brands','social_campaigns','social_media','social_posts','social_revisions','social_approvals','social_operations','social_deliveries','social_audit','social_attributions','social_ai_suggestions') limit 1;
+ if found then raise exception 'social migration: unexpected RLS policy % on public.% (tables must have no policies)', pol.policyname, pol.tablename; end if;
+end $$;
+drop function if exists pg_temp.social_verify(text,text,text);
 commit;
