@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 — WP-SOCIAL-02b: explicit media upload/attach for imported drafts (branch `feat/content-pack-media`, local only, stacked on #40)
+
+- **What:** the existing gated `upload` action accepts `importRef` and verifies SHA-256/mime/size/dimensions against the import map before any claim; alt comes from the manifest; provenance is audited; same-checksum media is reused without a provider call; uncertain uploads are never re-sent; attach goes through the normal `save` revision flow (earlier approval invalid). UI: per-draft "Upload and attach image", sequential "Attach all", approval preview shows provider media id + sha256.
+- **Not changed:** no migration, no new `api/*.ts`, `SOCIAL_PUBLISHING_WRITES_ENABLED` default off, no real provider call, no hosted change. Alt delivery is reported, not claimed.
 ## 2026-12-25 — WP-SOCIAL-01: Content Studio migration made safely repeatable (PR #38, not applied on hosted)
 
 - **What:** `supabase/migrations/20261018000100_brightbean_content_studio.sql` edited in place (never applied). Tables/indexes use `IF NOT EXISTS`, functions `CREATE OR REPLACE`, seeds `ON CONFLICT DO NOTHING`; a session-local verifier (dropped at the end) checks every existing same-named table for columns, types, nullability, PK/unique/FK/check constraints and raises a clear exception if incompatible (transaction rolls back, nothing partial). Also rejects incompatible existing indexes, SECURITY DEFINER same-named functions and any pre-existing RLS policy on the 13 tables.

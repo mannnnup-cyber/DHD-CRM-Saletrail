@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {importRequest,importStatusRequest,readPackSelection,hashLocalImages,type PackSelection} from '../lib/publishing/client';
+import {importRequest,importStatusRequest,readPackSelection,hashLocalImages,indexLocalFiles,attachImportedMedia,attachAll,type PackSelection,type AttachResult} from '../lib/publishing/client';
 import {jamaicaDisplay} from '../lib/publishing/calendar';
 
 const button='rounded-lg bg-amber-500 px-3 py-2 text-black font-semibold disabled:opacity-40';
@@ -11,15 +11,15 @@ const label:Record<string,string>={new:'New draft',unchanged:'Already imported',
  * selected files locally; only the manifest and file metadata/hashes are sent. Nothing is uploaded to
  * BrightBean, approved, scheduled or published from this panel.
  */
-export default function ContentPackImport({accounts,items,onChanged,onOpenDraft}:{accounts:any[];items:any[];onChanged:()=>Promise<void>|void;onOpenDraft:(draftId:string)=>void}){
+export default function ContentPackImport({accounts,items,onChanged,onOpenDraft,writesEnabled=false}:{accounts:any[];items:any[];onChanged:()=>Promise<void>|void;onOpenDraft:(draftId:string)=>void;writesEnabled?:boolean}){
   const [selection,setSelection]=useState<PackSelection|null>(null),[map,setMap]=useState<Record<string,string>>({}),[preview,setPreview]=useState<any>(null),[result,setResult]=useState<any>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[confirm,setConfirm]=useState<Record<string,boolean>>({}),[local,setLocal]=useState<Record<string,string>>({});
-  const [pendingId,setPendingId]=useState<string|null>(null);const manifestFile=useRef<File|null>(null),images=useRef<File[]>([]);
+  const [pendingId,setPendingId]=useState<string|null>(null),[fileMap,setFileMap]=useState<Record<string,File>>({}),[attach,setAttach]=useState<Record<string,AttachResult>>({});const manifestFile=useRef<File|null>(null),images=useRef<File[]>([]);
   const urls=useRef<string[]>([]);urls.current=[...Object.values(selection?.shaPreviews||{}),...Object.values(local)];
   useEffect(()=>()=>{new Set(urls.current).forEach(url=>{try{URL.revokeObjectURL(url);}catch{/* not available */}});},[]);
   async function guarded(task:()=>Promise<void>){if(busy)return;setBusy(true);setError('');setNotice('');try{await task();}catch(e){setError(e instanceof Error?e.message:'Request failed.');}finally{setBusy(false);}}
   const byPlatform=(platform:string)=>accounts.filter(a=>a.platform===platform);
-  async function load(){if(!manifestFile.current)return;const next=await readPackSelection(manifestFile.current,images.current);setSelection(next);setPreview(null);setResult(null);setConfirm({});setPendingId(null);setLocal(prev=>({...prev,...next.shaPreviews}));}
+  async function load(){if(!manifestFile.current)return;const next=await readPackSelection(manifestFile.current,images.current);setSelection(next);setPreview(null);setResult(null);setConfirm({});setPendingId(null);setLocal(prev=>({...prev,...next.shaPreviews}));setFileMap(prev=>({...prev,...(next.fileBySha||{})}));}
   const accountMap=()=>Object.fromEntries(Object.entries(map).filter(([,value])=>value));
   const request=()=>({manifest:selection!.manifest,files:selection!.files,accountMap:accountMap()});
   const rows:any[]=preview?.items||[];
@@ -27,7 +27,7 @@ export default function ContentPackImport({accounts,items,onChanged,onOpenDraft}
   const importable=rows.filter(r=>!r.blocked&&(r.outcome==='new'||(r.outcome==='changed'&&confirm[r.key])));
   return <div className="space-y-5">
     <h2 className="text-xl">Import content pack (drafts only)</h2>
-    <p className="text-sm border border-amber-700 rounded-lg p-3 text-amber-200">Importing creates unapproved local drafts with no image attached. It does not upload to BrightBean, approve, schedule or publish anything. Proposed times are suggestions only and are never shifted.</p>
+    <p className="text-sm border border-amber-700 rounded-lg p-3 text-amber-200">Importing creates unapproved local drafts with no image attached. It does not upload to BrightBean, approve, schedule or publish anything. An image is uploaded only when you explicitly press Upload and attach image on an imported draft below. Proposed times are suggestions only and are never shifted.</p>
     {error&&<p role="alert" className="p-3 rounded-lg bg-red-950 text-red-200">{error}</p>}{notice&&<p role="status" className="p-3 bg-green-950 rounded-lg">{notice}</p>}{busy&&<p role="status">Working…</p>}
     <div className="grid md:grid-cols-2 gap-4">
       <label className="block">Content pack manifest (JSON)<input aria-label="Content pack manifest" type="file" accept="application/json,.json" className={inputClass} disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(file){manifestFile.current=file;void guarded(load);}}}/></label>
@@ -62,12 +62,16 @@ export default function ContentPackImport({accounts,items,onChanged,onOpenDraft}
     </div>}
     {result&&<div className="space-y-1" aria-label="Import results">{result.results.map((r:any)=><p key={`${r.postId}/${r.variantId}`}>{r.variantId}: <strong>{label[r.status]||r.status}</strong>{r.draftId&&<> • <button className="underline" onClick={()=>onOpenDraft(r.draftId)}>Open draft</button> (revision {r.version})</>}{r.reason&&` — ${r.reason}`}</p>)}</div>}
     <div className="space-y-2"><h3 className="text-lg">Imported content-pack drafts</h3>
-      <label className="block">Reselect pack images to show pending media<input aria-label="Reselect pack images" type="file" multiple accept="image/png,image/jpeg" className={inputClass} disabled={busy} onChange={e=>{const files=Array.from(e.target.files||[]);void guarded(async()=>{const hashes=await hashLocalImages(files);setLocal(prev=>({...prev,...hashes}));});}}/></label>
+      <label className="block">Reselect pack images to show pending media<input aria-label="Reselect pack images" type="file" multiple accept="image/png,image/jpeg" className={inputClass} disabled={busy} onChange={e=>{const files=Array.from(e.target.files||[]);void guarded(async()=>{const hashes=await hashLocalImages(files),indexed=await indexLocalFiles(files);setLocal(prev=>({...prev,...hashes}));setFileMap(prev=>({...prev,...indexed}));});}}/></label>
+      {items.length>0&&<button className={button} disabled={busy||!writesEnabled||!items.some(i=>!i.mediaCount&&fileMap[i.asset?.sha256])} onClick={()=>void guarded(async()=>{const results=await attachAll(items,fileMap,r=>setAttach(prev=>({...prev,[r.draftId]:r})));const n=(s:string)=>results.filter(r=>r.status===s).length;await onChanged();setNotice(`Attach all finished sequentially: ${n('attached')+n('already_attached')} attached, ${n('uncertain')} uncertain (reconcile, do not retry), ${n('failed')} failed, ${n('skipped')} skipped. Each draft was processed independently.`);})}>Attach all</button>}
       {!items.length&&<p className="text-gray-400">No content-pack drafts have been imported.</p>}
       {items.map(item=>{const preview=local[item.asset?.sha256];return <div key={`${item.packId}/${item.postId}/${item.variantId}`} className="border border-gray-700 rounded-lg p-3 flex gap-3" data-testid="imported-row">
         {preview&&<img src={preview} alt={item.asset?.alt||''} className="h-16 w-16 object-contain"/>}
         <div className="space-y-1"><p>{item.variantId} • {item.platform} • draft revision {item.version} • {item.state.replaceAll('_',' ')}{item.edited?' • edited after import':''} <button className="underline" onClick={()=>onOpenDraft(item.draftId)}>Open draft</button></p>
-          <p className="text-sm">{item.mediaCount?'Media attached.':'No media attached — this draft cannot be approved or scheduled yet.'} {preview?'Image selected locally (not uploaded).':'Media missing — reselect file.'}</p>
+          <p className="text-sm">{item.mediaCount?'Media attached.':'No media attached — this draft cannot be approved or scheduled yet.'} {item.mediaCount?'':preview?'Image selected locally (not uploaded).':'Media missing — reselect file. (Files must be selected again after any page refresh.)'}</p>
+          {!item.mediaCount&&<button className={button} disabled={busy||!writesEnabled||!fileMap[item.asset?.sha256]||attach[item.draftId]?.status==='uncertain'} onClick={()=>void guarded(async()=>{const r=await attachImportedMedia(item,fileMap[item.asset.sha256]);setAttach(prev=>({...prev,[item.draftId]:r}));await onChanged();})}>Upload and attach image</button>}
+          {!item.mediaCount&&!writesEnabled&&<p className="text-sm text-amber-300">Provider writes are disabled until owner-authorized UAT. Nothing can be uploaded or attached.</p>}
+          {attach[item.draftId]&&<p className={`text-sm ${attach[item.draftId].status==='attached'||attach[item.draftId].status==='already_attached'?'text-green-300':'text-red-300'}`} role="status">{attach[item.draftId].status==='uncertain'?'Upload outcome uncertain: reconcile in Content Studio, do not retry.':attach[item.draftId].message}{attach[item.draftId].providerId&&` Provider media ${attach[item.draftId].providerId} • sha256 ${attach[item.draftId].sha256}${attach[item.draftId].reused?' • reused existing upload':''}.`}{attach[item.draftId].altStatus&&attach[item.draftId].altStatus!=='echoed_by_provider'&&attach[item.draftId].altStatus!=='matches_existing'&&' Alt text delivery is not confirmed by the provider; verify it in BrightBean.'}</p>}
           <p className="text-sm text-gray-400">Proposed {item.proposedAt?`${jamaicaDisplay(item.proposedAt)} Jamaica`:'time: none'} — proposed — not scheduled</p></div></div>;})}
     </div>
   </div>;
