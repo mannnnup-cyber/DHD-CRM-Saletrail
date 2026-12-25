@@ -10,6 +10,7 @@ Evidence and limits: `docs/WHATSAPP-LABEL-READ-RECOVERY.md`.
 WP-SEC-02 (local branch, 2026-12-16): `src/lib/safe-fetch.ts` SSRF-safe HTML fetch used by `scrapeWebsite`; tests `tests/safe-fetch.test.ts`; see `docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md`.
 
 WP-SEC-06 (local branch, 2026-12-21): `src/lib/device-endpoint-auth.ts` gates `sendForwardCommand`, `getForwardStatus`, `getInsights`, `getGSMCalls`; test `tests/device-endpoints-auth.test.ts`.
+
 WP-SEC-05 (local branch, 2026-12-17): `src/lib/device-auth.ts`, `src/lib/device-tokens-admin.ts`, `DeviceTokensPanel.tsx`, migration `20261217000100_device_tokens.sql`; tests `tests/device-token-auth.test.ts`, `tests/device-tokens-migration.test.ts`, `tests/device-tokens-migration.pg.test.ts` (real PG, opt-in); env `DEVICE_TOKEN_ENFORCE`; see `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
 
 WP-SEC-01 (local branch, 2026-12-16): `src/lib/api-auth.ts` gates api/contacts.ts, api/crm.ts, api/tasks.ts; tests `tests/api-auth-gating.test.ts`, `tests/spa-api-auth-headers.test.ts`; see `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`.
