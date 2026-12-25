@@ -9,7 +9,6 @@ const files = (dir: string): string[] => readdirSync(join(root, dir)).flatMap(n 
   return statSync(join(root, rel)).isDirectory() ? files(rel) : /\.tsx?$/.test(n) && !/\.test\./.test(n) ? [rel] : [];
 });
 const ALLOW: Record<string, string> = {
-  'src/pages/Settings.tsx::/api/crm?target=automation&action=run': 'cron-proof route (CRON_SECRET), exempt from the session gate; tracked as an open owner question',
 };
 function calls(text: string) {
   const out: { url: string; text: string }[] = [];

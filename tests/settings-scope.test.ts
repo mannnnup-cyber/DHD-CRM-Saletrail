@@ -12,10 +12,11 @@ it.each(['api/settings.ts','src/lib/settings/server.ts','src/lib/settings/projec
 // WP-SEC-01: Settings.tsx may differ from the baseline ONLY by the Authorization header added to the two
 // gated automation calls (getStatus, toggleRule). Stripping exactly those insertions must restore the baseline
 // byte for byte, so every other line (including the ungated automation run call) is still pinned.
-it('src/pages/Settings.tsx differs from the SECURITY-001A baseline only by authHeaders on gated crm calls',()=>{
+it('src/pages/Settings.tsx differs from the SECURITY-001A baseline only by authHeaders on gated crm calls (incl. run, WP-RUNNOW-01)',()=>{
  const now=current('src/pages/Settings.tsx');
  const edits:[string,string][]=[
   ["fetch('/api/crm?target=automation&action=getStatus', { headers: authHeaders() })","fetch('/api/crm?target=automation&action=getStatus')"],
+  ["fetch('/api/crm?target=automation&action=run', { headers: authHeaders() })","fetch('/api/crm?target=automation&action=run')"],
   ["fetch('/api/crm?target=automation&action=toggleRule', {\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json', ...authHeaders() },","fetch('/api/crm?target=automation&action=toggleRule', {\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json' },"],
  ];
  let restored=now;

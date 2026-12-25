@@ -1,5 +1,8 @@
 # Task Board — FollOps
 
+## WP-RUNNOW-01 Settings Run now session auth — 2026-12-18
+IMPLEMENTED LOCALLY (branch `fix/run-now-session-auth`, on `feat/device-token`; no PR, not deployed; Security + QA review pending). Evidence: `docs/work-packets/planning/WP-RUNNOW-01.md`.
+
 ## WP-SEC-05 device tokens (server side) — 2026-12-17
 IMPLEMENTED LOCALLY (branch `feat/device-token`, based on `fix/media-proxy-ssrf` a7c7db6; not merged, deployed or migrated; Security + QA review pending): per-device bearer tokens for companion endpoints and `api/recordings.ts`, enforce flag default off, owner-only token management. NEXT: companion-app patch (separate repo branch, owner builds APK), then rollout per the WP. Evidence: `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
 
