@@ -89,6 +89,11 @@ Entries are newest first. Each entry covers a development session or sprint.
 - **Association preservation:** WooCommerce re-sync/webhook never re-points an already-linked order; email lead conversion fills `contact_id` only when empty.
 - **Behaviour changes to note:** group/LID WhatsApp messages no longer create junk contacts; GSM calls now match Jamaican contacts in any stored form (previously never matched); legacy contacts with no raw phone proving the country show as review instead of auto-linking; ambiguous orders/messages are saved unlinked.
 - **Tests:** full suite 748 passing in 41 files (baseline 659 in 37); tsc and build pass. Existing-test edits are audited in the WP file. CONTACT-001A: not rebased; decisions per part in the WP file. Hosted behaviour and cross-instance concurrency are unverified.
+## 2026-12-18 — WP-OPS-01 response-time and assignment measurement (branch `feat/ops-response-time`)
+
+- **Added:** `src/lib/ops/response-time.ts` (pure: first response, response time, optional business-hours clock, SLA met/breached/pending, assignment delay and reassignment count, nearest-rank percentiles) and `src/lib/ops/response-report.ts`, dispatched read-only from the existing `api/crm.ts` as `GET ?target=ops&action=responseTimes`. Owner/manager session only; no writes, no sends, no provider calls.
+- **Honest unknowns:** open waits are never counted as numbers; per-responder figures group under `unknown` because messages store no sender; assignment delay is `unknown` because no assignment timestamp is stored (`whatsapp_chats.updated_at` moves on any edit). No migration.
+- **Verification:** development only (synthetic-row unit tests with 5 mutation checks). Live operational acceptance is not done; see `docs/work-packets/active/WP-OPS-01.md`. Auth stacking: uses the canonical authenticate pattern because `src/lib/api-auth.ts` is not on master; swap when WP-SEC-01 merges.
 
 ---
 
