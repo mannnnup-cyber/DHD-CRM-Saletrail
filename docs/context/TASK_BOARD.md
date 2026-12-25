@@ -41,6 +41,9 @@ IMPLEMENTED / LOCALLY VALIDATED (not merged, deployed or applied anywhere): filt
 ## WP-WA-01 delivery/read receipts — 2026-12-18
 
 IMPLEMENTED on `feat/wa-receipts` (gated by `WA_RECEIPTS_ENABLED`, off by default; migration `20261218000000_whatsapp_delivery_status.sql` NOT applied). Payload shape verified from Evolution source only; live 2.3.7 unobserved (needs owner-approved controlled test message). Pending: apply migration (owner), webhook authentication decision, wire `delivery_status` into the `messages` read action and UI. See `docs/work-packets/active/WP-WA-01.md`.
+## Marketing attribution reporting — 2026-12-19
+
+IMPLEMENTED / LOCALLY VALIDATED (development verification only): WP-SOCIAL-04 reporting slice on `feat/marketing-attribution`; read-only, no migration, no UI. Live acceptance NOT done: needs studio tables migrated, real `social_attributions` evidence and owner confirmation of WooCommerce payment/refund linkage. See `docs/work-packets/planning/WP-SOCIAL-04-ATTRIBUTION-REPORTING.md`.
 
 ## WooCommerce webhook/auth repair — 2026-12-06
 
