@@ -9,6 +9,8 @@ Evidence and limits: `docs/WHATSAPP-LABEL-READ-RECOVERY.md`.
 
 WP-SEC-02 (local branch, 2026-12-16): `src/lib/safe-fetch.ts` SSRF-safe HTML fetch used by `scrapeWebsite`; tests `tests/safe-fetch.test.ts`; see `docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md`.
 
+WP-SEC-05 (local branch, 2026-12-17): `src/lib/device-auth.ts`, `src/lib/device-tokens-admin.ts`, `DeviceTokensPanel.tsx`, migration `20261217000100_device_tokens.sql`; tests `tests/device-token-auth.test.ts`, `tests/device-tokens-migration.test.ts`, `tests/device-tokens-migration.pg.test.ts` (real PG, opt-in); env `DEVICE_TOKEN_ENFORCE`; see `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
+
 WP-SEC-01 (local branch, 2026-12-16): `src/lib/api-auth.ts` gates api/contacts.ts, api/crm.ts, api/tasks.ts; tests `tests/api-auth-gating.test.ts`, `tests/spa-api-auth-headers.test.ts`; see `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`.
 
 F4 contact reconciliation (local branch, 2026-12-14): `src/lib/contacts/identity.ts` is the one shared contact identity resolver; see `docs/work-packets/planning/WP-F4-CONTACT-RECONCILIATION.md`.
@@ -90,6 +92,11 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
     { "file": "api/tasks.ts", "purpose": "Task CRUD: GET (list with contact+rep name joins), POST (create), PATCH (update/toggle complete)", "actions": ["GET /api/tasks", "POST /api/tasks", "PATCH /api/tasks"], "note": "Created because browser Supabase client is broken — Tasks.tsx must use this endpoint" },
     { "file": "api/contacts.ts", "purpose": "Contact identity resolution (shared helper; 409 ambiguous), list, get by id, migrate leads, parameterised search/searchOrders (no .or() interpolation). Every action requires a session (WP-SEC-01); owner/manager only for mergeContacts, migrate, enrichment", "actions": ["list", "get", "resolve", "migrate", "search", "searchOrders"] },
     { "file": "src/lib/safe-fetch.ts", "purpose": "WP-SEC-02 safeFetchHtml + WP-SEC-04 safeFetchMedia: SSRF-safe fetch (public IPs only, DNS-pinned connection, manual redirects max 3, generic errors; HTML 8s/1MB or media 20s/4.4MB; optional exact internal host:port exception); used by api/contacts.ts scrapeWebsite and src/lib/whatsapp/media-server.ts proxyMediaUrl", "dependsOn": [] },
+    { "file": "src/lib/device-auth.ts", "purpose": "WP-SEC-05 per-device bearer token verification (SHA-256 lookup, timingSafeEqual, revoked/phone-bound checks), deviceAuthMode() from DEVICE_TOKEN_ENFORCE === 'true' (default off), gate for api/whatsapp.ts companion actions" },
+    { "file": "src/lib/device-tokens-admin.ts", "purpose": "WP-SEC-05 owner-only deviceTokenCreate/List/Revoke, routed from api/whatsapp.ts; raw token returned once, never hashes" },
+    { "file": "src/components/DeviceTokensPanel.tsx", "purpose": "WP-SEC-05 owner UI inside CompanionConnect to create, copy-once, list and revoke phone tokens" },
+    { "file": "supabase/migrations/20261217000100_device_tokens.sql", "purpose": "WP-SEC-05 additive, repeatable device_tokens table with compatibility verification (RLS, no policies, service_role only); NOT applied" },
+    { "file": "tests/device-tokens-migration.pg.test.ts", "purpose": "WP-SEC-05 real PostgreSQL migration tests (repeat, partial, incompatible, privileges, mutations); skipped unless FOLLOPS_TEST_PG_URL" },
     { "file": "src/lib/api-auth.ts", "purpose": "WP-SEC-01 shared session gate authenticateRequest(req,res,roles?) for api/contacts.ts, api/crm.ts, api/tasks.ts (Bearer -> getUser -> active user_profiles -> optional roles); api/users.ts keeps its own copy", "dependsOn": [] },
     { "file": "src/lib/contacts/identity.ts", "purpose": "WP-F4 single identity resolver shared by WhatsApp, email, WooCommerce, GSM and /api/contacts: parameterised exact lookups, last-10-digit phone identity, phoneFromChatId (no LID/group), ambiguous/error outcomes, in-process creation lock, never merges", "dependsOn": [] },
     { "file": "src/lib/contacts/fake-contacts.ts", "purpose": "Test-only PostgREST-like contacts fake (throws on .or()); no production importer" },

@@ -42,7 +42,7 @@ it('independent callback projection preserves ordinary message data without cred
  const logs=[...vi.mocked(console.log).mock.calls,...vi.mocked(console.error).mock.calls,...vi.mocked(console.warn).mock.calls];expect(JSON.stringify(logs)).not.toMatch(/private-top|private-nested|private-message-sentinel|18765550200/);
 });
 it('independent recording errors do not echo raw database details',async()=>{
- m.recordingReadError=true;const r=await request('recordings','listRecordings','POST',{user_id:'synthetic-user',org_id:'synthetic-org'},{});expect(r.code).toBe(500);expect(r.payload.success).toBe(false);expect(JSON.stringify(r.payload)).not.toContain('private-recording-error');
+ m.recordingReadError=true;const r=await request('recordings','listRecordings','POST',{user_id:'synthetic-user',org_id:'synthetic-org'},{authorization:'Bearer synthetic'});expect(r.code).toBe(500);expect(r.payload.success).toBe(false);expect(JSON.stringify(r.payload)).not.toContain('private-recording-error');
  expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('private-recording-error');
 });
 it('nested known secret keys and prototype fields are stripped while legitimate text remains',async()=>{
