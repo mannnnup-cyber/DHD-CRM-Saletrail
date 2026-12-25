@@ -2,6 +2,10 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-25 — WP-SEC-05: device_tokens migration hardening after security review (PR #48)
+
+- **What:** the migration now refuses (rolls back, no change) a pre-existing `device_tokens` table that carries any RLS policy, a same-named `device_tokens_guard()` function that is not ours, or a same-named trigger bound to a different function. Tests: 3 new incompatible-object cases (25 total on real PG16). Remaining LOW note: check-constraint verification is substring-based.
+
 ## 2026-12-17 — WP-SEC-05 per-device tokens (branch `feat/device-token`, local, server side, not deployed)
 
 - **Security (WP-SEC-05 migration):** `20261217000100_device_tokens.sql` made safely repeatable and additive (IF NOT EXISTS table/index, CREATE OR REPLACE guard, trigger recreated, idempotent RLS/grants) with a verification block that aborts with a clear error on an incompatible existing `device_tokens` table. Still not applied to hosted. New real-PostgreSQL test `tests/device-tokens-migration.pg.test.ts` (opt-in via `FOLLOPS_TEST_PG_URL`).
