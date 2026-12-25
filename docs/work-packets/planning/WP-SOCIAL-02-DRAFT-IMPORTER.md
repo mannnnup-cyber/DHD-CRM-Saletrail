@@ -129,3 +129,12 @@ GitNexus MCP was unavailable. Callers/tests were mapped with grep before edits. 
 - [ ] QA review complete
 - [ ] Security review complete
 - [x] CHANGELOG, TASK_BOARD, FILE_MAP, ARCHITECTURE updated
+
+## Migration repeatability (idempotent, verified, additive only)
+
+`supabase/migrations/20261213000100_social_content_pack_import.sql` is safe to apply more than once (it is still UNAPPLIED on hosted). It contains no DROP/TRUNCATE/DELETE/ALTER of anything it did not create and never touches existing rows.
+- Prerequisite DO-block: #38 studio tables/columns and `social_require_actor(uuid,uuid,boolean)` must exist, else `social_import_migration_prerequisite_missing` (names the missing object and the studio migration).
+- `CREATE TABLE IF NOT EXISTS` for both import tables, then a shape-verification DO-block (column names/types/nullability, PK/unique keys, FKs, check constraints, no RLS policies); mismatch raises `social_import_migration_incompatible`. Extra columns from later additive migrations are tolerated.
+- `CREATE OR REPLACE FUNCTION` only after verifying any same-named function is this importer's (plpgsql, security invoker, empty search_path, source marker); otherwise raises. The approval trigger is created only if absent; an existing one must be the enabled BEFORE INSERT row trigger on our function, else raises (no DROP TRIGGER needed).
+- RLS enable and grants are re-asserted (compatible partial state is completed). Single transaction: any failure rolls back everything.
+- Proof: `tests/publishing-import-migration-idempotency.pg.test.ts` (19 tests, skipped unless `FOLLOPS_TEST_PG_URL`; own throwaway PG 16.15 cluster): clean apply + 3 reapplies with identical catalog fingerprint and unchanged studio/import row hashes; partial state completion; 5 incompatible-object cases plus policy/key/check/FK cases failing with nothing partial; missing prerequisites; RLS/grants/trigger behaviour; 7 mutation proofs (column check, policy check, function ownership check, trigger check, prerequisite check, plain CREATE TABLE, plain CREATE FUNCTION). Importer concurrency suite stays 13/13. Tested against #38's migration as currently written (its own idempotency work is separate).
