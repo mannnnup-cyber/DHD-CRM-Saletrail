@@ -15,10 +15,10 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 |---|---|---|
 | A2-impl | Repeatable migrations #38/#40/#48 (+ stack merges) | DONE (47aec2d, 08acb3b, d5455a7; #43 34fe890, #49 d3edf8f, #55 cd21b95) |
 | A2-sec | Security review of migrations | DONE (PASS; MEDIUM fixed d5455a7) |
-| A2-sec-delta | Security re-check of d5455a7 delta only | TODO |
+| A2-sec-delta | Security re-check of d5455a7 delta only | DONE: PASS (A2-sec-delta.md, 428bf14); LOW: marker-string function check, differently named trigger/rule adopted |
 | A2-qa | QA review of migrations at exact heads | DONE: PASS x3 (report docs/ops/reports/A2-qa.md, feffe99). LOW: #48 clean-install catalog differs from baseline (token_hash UNIQUE constraint became same-named unique index; no ON CONFLICT ON CONSTRAINT use) - disclose in release packet; 4 surviving mutants on #48 verifier (phone/label check, prosecdef, prosrc) - optional hardening; 20261021172932 not re-runnable (untouched) |
-| A3 | Review reconciliation doc for 20261021203508 vs 20261021172932; confirm read-only queries only; owner runs them | TODO |
-| A4 | Config/schema/row-count baseline plan (no secrets), list irreversibles | TODO |
+| A3 | Reconciliation doc reviewed: all SELECT, decision tree stops on mismatch | DONE (doc); hosted run = OWNER (or owner-authorized read-only agent) |
+| A4 | Baseline plan docs/ops/HOSTED-BASELINE-PLAN-2026-12.md | DONE (plan); execution = OWNER |
 | A5a | Create integration/2026-12d: merge all heads in release order | TODO |
 | A5b | On 12d: npm ci, tsc, full suite, build, 12 api files, secret/whitespace scans | TODO |
 | A5c | On 12d: ordered-migration run on throwaway PG16 (twice) + real-PG suites | TODO |

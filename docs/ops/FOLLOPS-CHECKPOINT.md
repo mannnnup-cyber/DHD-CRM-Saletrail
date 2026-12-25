@@ -102,3 +102,6 @@ OWNER NEXT: (a) decide which release group to authorize first (see RC1), (b) set
 
 ## Update 2026-12-25 (later): A2 QA PASS
 - Independent QA PASS on #38 47aec2d, #40 08acb3b, #48 d5455a7 (docs/ops/reports/A2-qa.md). Full-chain catalogs identical old vs new except #48 token_hash UNIQUE constraint -> unique index (disclose). Security delta re-check of d5455a7 still TODO (A2-sec-delta). Work queue: docs/ops/FOLLOPS-WORK-QUEUE.md (follow it on "Continue").
+
+## Update 2026-12-25 (evening): A2-sec-delta PASS, A3 doc reviewed, A4 plan written
+- A2-sec-delta PASS (428bf14). A3: reconciliation doc reviewed (read-only). A4: docs/ops/HOSTED-BASELINE-PLAN-2026-12.md. Next per queue: A5a-d integration/2026-12d rebuild.
