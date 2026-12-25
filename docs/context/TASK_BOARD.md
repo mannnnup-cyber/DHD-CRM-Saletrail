@@ -6,6 +6,8 @@ Review: branch `feat/content-pack-media` (on `feat/content-pack-import` @ `6aaea
 
 ## WP-SOCIAL-02 — Draft-only content-pack importer — 2026-12-13
 
+Update 2026-12-25: migration made safely repeatable (idempotent + shape-verification DO-blocks + prerequisite check); proven on throwaway PG16 (19 tests, 7 mutation proofs). Still unapplied on hosted; owner-gated.
+
 Review: branch `feat/content-pack-import` (on `feat/content-studio-refresh` @ `e259598`), local only. Implemented and tested (PGlite against real migrations, API, UI); independent QA and security review pending. Remaining owner-gated steps: hosted migration (after WP-SOCIAL-01), WP-SOCIAL-02b media upload (design in the WP file), WP-SOCIAL-03 live publication. See `docs/work-packets/planning/WP-SOCIAL-02-DRAFT-IMPORTER.md`.
 
 ## WP-SOCIAL-01 — Content Studio port — 2026-12-13

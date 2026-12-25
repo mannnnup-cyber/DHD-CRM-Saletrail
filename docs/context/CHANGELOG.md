@@ -16,6 +16,11 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-25 — WP-SOCIAL-02: importer migration made safely repeatable (branch `feat/content-pack-import`, PR #40; still unapplied on hosted)
+
+- **Changed:** `supabase/migrations/20261213000100_social_content_pack_import.sql` now uses idempotent forms plus verification DO-blocks (prerequisite check for #38 studio tables, shape checks for existing import tables/functions/trigger) that raise clear errors and roll back on incompatible objects. Additive only; no destructive statements; existing rows untouched.
+- **Added:** `tests/publishing-import-migration-idempotency.pg.test.ts` (19 tests, skipped unless `FOLLOPS_TEST_PG_URL`), 7 mutation proofs. Importer concurrency suite 13/13 unchanged.
+
 ## 2026-12-13 — WP-SOCIAL-02: draft-only content-pack importer (branch `feat/content-pack-import`, local only, not pushed/migrated/deployed)
 
 - **What:** owner/manager can select a `dhd-content-pack/1` manifest and images, map Instagram/Facebook accounts from readiness metadata, preview twelve rows (local image, full caption text, alt, destination, proposed Jamaica time labelled "proposed — not scheduled", stale flag) and import unapproved media-less drafts. No upload, approval, schedule or provider write.

@@ -1,18 +1,40 @@
 -- WP-SOCIAL-02. Additive only; depends on 20261018000100_brightbean_content_studio.sql.
+-- Safely repeatable: every statement is idempotent AND every same-named pre-existing object is
+-- verified to have the expected shape (RAISE EXCEPTION otherwise; the single transaction rolls back,
+-- nothing partial). Nothing here drops, truncates, deletes or alters objects this migration did not
+-- create, and no existing row is ever touched. Compatible partial state is completed.
 -- Draft-only content-pack importer: a durable mapping of pack/post/variant -> one local draft, an
 -- import-run ledger, one transactional import function and one read-only status function.
 -- No provider call, approval, schedule or image bytes are ever involved. Browser roles have no
 -- access (RLS enabled with no policies, privileges revoked); the server validates the Auth identity
 -- first and the functions re-check canonical role and persisted workspace membership.
 begin;
-create table public.social_import_runs (
+
+-- Prerequisite check: the studio tables/function from 20261018000100 must exist with the columns used here.
+do $$ declare t text; c text; spec jsonb:='{
+ "social_workspaces":["id","accounts"],"social_posts":["id","workspace_id","created_by","version","snapshot","fingerprint","state","scheduled_at","updated_at"],
+ "social_revisions":["post_id","version","snapshot","fingerprint","actor_id","created_at"],"social_approvals":["id","post_id","version","decision"],
+ "social_audit":["workspace_id","post_id","actor_id","event","details"],"user_profiles":["id"]}'::jsonb;
+begin
+ foreach t in array array['social_workspaces','social_posts','social_revisions','social_approvals','social_audit','user_profiles'] loop
+  if to_regclass('public.'||t) is null then raise exception 'social_import_migration_prerequisite_missing: table public.% not found; apply 20261018000100_brightbean_content_studio.sql first',t; end if;
+  for c in select jsonb_array_elements_text(spec->t) loop
+   if not exists(select 1 from pg_attribute where attrelid=('public.'||t)::regclass and attname=c and attnum>0 and not attisdropped) then
+    raise exception 'social_import_migration_prerequisite_missing: column public.%.% not found; the studio schema is incompatible',t,c; end if;
+  end loop;
+ end loop;
+ if to_regprocedure('public.social_require_actor(uuid,uuid,boolean)') is null then
+  raise exception 'social_import_migration_prerequisite_missing: function public.social_require_actor(uuid,uuid,boolean) not found; apply 20261018000100_brightbean_content_studio.sql first'; end if;
+end $$;
+
+create table if not exists public.social_import_runs (
  id uuid primary key default gen_random_uuid(), workspace_id uuid not null references public.social_workspaces(id),
  request_id uuid not null, pack_id text not null check(pack_id ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$'),
  pack_version integer not null check(pack_version between 1 and 1000000), actor_id uuid not null references public.user_profiles(id),
  counts jsonb not null, results jsonb not null, created_at timestamptz not null default now(),
  unique(workspace_id,request_id)
 );
-create table public.social_import_map (
+create table if not exists public.social_import_map (
  workspace_id uuid not null references public.social_workspaces(id),
  pack_id text not null check(pack_id ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$'),
  post_id text not null check(post_id ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$'),
@@ -29,7 +51,70 @@ create table public.social_import_map (
  primary key(workspace_id,pack_id,post_id,variant_id), unique(draft_id)
 );
 
-create function public.social_import_pack(p_workspace uuid,p_actor uuid,p_input jsonb) returns jsonb
+-- Shape verification of import tables that may already exist (from this migration run earlier, even partially).
+-- Required columns (name, type, nullability), primary/unique keys, foreign keys, check constraints and
+-- absence of RLS policies must match; extra columns from later additive migrations are tolerated.
+do $$ declare t text; exp text[]; act text[]; missing text[]; r record; oid_ oid;
+begin
+ for t,exp in select * from (values
+  ('social_import_runs',array['id uuid not null','workspace_id uuid not null','request_id uuid not null','pack_id text not null','pack_version integer not null','actor_id uuid not null','counts jsonb not null','results jsonb not null','created_at timestamp with time zone not null']),
+  ('social_import_map',array['workspace_id uuid not null','pack_id text not null','post_id text not null','variant_id text not null','draft_id uuid not null','pack_version integer not null','content_fingerprint text not null','platform text not null','account_id uuid not null','proposed_at timestamp with time zone','asset jsonb not null','draft_version integer not null','draft_fingerprint text not null','imported_by uuid not null','last_run_id uuid','created_at timestamp with time zone not null','updated_at timestamp with time zone not null'])) v(tbl,cols)
+ loop
+  oid_:=('public.'||t)::regclass;
+  if (select relkind from pg_class where oid=oid_)<>'r' then raise exception 'social_import_migration_incompatible: public.% exists but is not an ordinary table',t; end if;
+  select coalesce(array_agg(a.attname||' '||format_type(a.atttypid,a.atttypmod)||case when a.attnotnull then ' not null' else '' end),'{}') into act
+   from pg_attribute a where a.attrelid=oid_ and a.attnum>0 and not a.attisdropped;
+  select coalesce(array_agg(e),'{}') into missing from unnest(exp) e where e<>all(act);
+  if cardinality(missing)>0 then raise exception 'social_import_migration_incompatible: public.% has an unexpected shape; missing or different columns: %',t,missing; end if;
+  if exists(select 1 from pg_policy where polrelid=oid_) then raise exception 'social_import_migration_incompatible: public.% has RLS policies; browser roles must have none',t; end if;
+ end loop;
+ -- keys: (table, contype, ordered column list)
+ for r in select * from (values
+  ('social_import_runs','p','id'),('social_import_runs','u','workspace_id,request_id'),
+  ('social_import_map','p','workspace_id,pack_id,post_id,variant_id'),('social_import_map','u','draft_id')) v(tbl,ct,cols)
+ loop
+  if not exists(select 1 from pg_constraint c where c.conrelid=('public.'||r.tbl)::regclass and c.contype=r.ct::"char"
+   and (select string_agg(a.attname,',' order by u.ord) from unnest(c.conkey) with ordinality u(attnum,ord) join pg_attribute a on a.attrelid=c.conrelid and a.attnum=u.attnum)=r.cols) then
+   raise exception 'social_import_migration_incompatible: public.% lacks the expected % constraint on (%)',r.tbl,case r.ct when 'p' then 'primary key' else 'unique' end,r.cols; end if;
+ end loop;
+ -- foreign keys: (table, column, referenced table)
+ for r in select * from (values
+  ('social_import_runs','workspace_id','social_workspaces'),('social_import_runs','actor_id','user_profiles'),
+  ('social_import_map','workspace_id','social_workspaces'),('social_import_map','draft_id','social_posts'),('social_import_map','imported_by','user_profiles'),('social_import_map','last_run_id','social_import_runs')) v(tbl,col,ref)
+ loop
+  if not exists(select 1 from pg_constraint c where c.conrelid=('public.'||r.tbl)::regclass and c.contype='f' and c.confrelid=('public.'||r.ref)::regclass
+   and c.conkey=array[(select attnum from pg_attribute where attrelid=c.conrelid and attname=r.col)]) then
+   raise exception 'social_import_migration_incompatible: public.%.% lacks the expected foreign key to public.%',r.tbl,r.col,r.ref; end if;
+ end loop;
+ -- check constraints: (table, column, token that must appear in the normalised definition)
+ for r in select * from (values
+  ('social_import_runs','pack_id','A-Za-z0-9'),('social_import_runs','pack_version','1000000'),
+  ('social_import_map','pack_id','A-Za-z0-9'),('social_import_map','post_id','A-Za-z0-9'),('social_import_map','variant_id','A-Za-z0-9'),('social_import_map','pack_version','1000000'),
+  ('social_import_map','content_fingerprint','0-9a-f'),('social_import_map','platform','facebook'),('social_import_map','asset','4000')) v(tbl,col,tok)
+ loop
+  if not exists(select 1 from pg_constraint c where c.conrelid=('public.'||r.tbl)::regclass and c.contype='c'
+   and c.conkey=array[(select attnum from pg_attribute where attrelid=c.conrelid and attname=r.col)] and pg_get_constraintdef(c.oid) like '%'||r.tok||'%') then
+   raise exception 'social_import_migration_incompatible: public.%.% lacks the expected check constraint (%)',r.tbl,r.col,r.tok; end if;
+ end loop;
+end $$;
+
+-- Function ownership verification: CREATE OR REPLACE may only replace a function that is already this
+-- migration's own (plpgsql, security invoker, source references the import tables). Anything else aborts.
+do $$ declare r record; f record;
+begin
+ for r in select * from (values
+  ('public.social_import_pack(uuid,uuid,jsonb)','jsonb','social_import_runs'),
+  ('public.social_import_status(uuid,uuid,text,uuid)','jsonb','social_import_runs'),
+  ('public.social_import_require_media()','trigger','social_media_required')) v(sig,ret,marker)
+ loop
+  if to_regprocedure(r.sig) is null then continue; end if;
+  select p.prosecdef,l.lanname,p.prorettype::regtype::text rt,p.prosrc,p.proconfig into f from pg_proc p join pg_language l on l.oid=p.prolang where p.oid=to_regprocedure(r.sig);
+  if f.lanname<>'plpgsql' or f.prosecdef or f.rt<>r.ret or position(r.marker in f.prosrc)=0 or f.proconfig is distinct from array['search_path=""'] then
+   raise exception 'social_import_migration_incompatible: function % already exists but is not the content-pack importer function; refusing to replace it',r.sig; end if;
+ end loop;
+end $$;
+
+create or replace function public.social_import_pack(p_workspace uuid,p_actor uuid,p_input jsonb) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare
  v_pack text:=p_input->>'packId'; v_pack_version integer; v_request uuid; it record; v_item jsonb; m public.social_import_map; p public.social_posts; run public.social_import_runs;
@@ -128,7 +213,7 @@ begin
 end $$;
 
 -- Read-only: lets a client that timed out discover exactly what was imported. Optionally by pack or by request id.
-create function public.social_import_status(p_workspace uuid,p_actor uuid,p_pack text default null,p_request uuid default null) returns jsonb
+create or replace function public.social_import_status(p_workspace uuid,p_actor uuid,p_pack text default null,p_request uuid default null) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare v_items jsonb; v_runs jsonb; v_run jsonb;
 begin
@@ -150,14 +235,22 @@ end $$;
 
 -- Imported drafts have no media. They must not be approvable until verified media is attached through
 -- the normal revision flow. Enforced in the database so no code path can bypass it.
-create function public.social_import_require_media() returns trigger
+create or replace function public.social_import_require_media() returns trigger
 language plpgsql security invoker set search_path='' as $$
 begin
  if new.decision='approved' and exists(select 1 from public.social_import_map m where m.draft_id=new.post_id)
   and exists(select 1 from public.social_posts p where p.id=new.post_id and jsonb_array_length(p.snapshot->'media')=0) then raise exception 'social_media_required'; end if;
  return new;
 end $$;
-create trigger social_import_approval_media before insert on public.social_approvals for each row execute function public.social_import_require_media();
+-- Trigger: create only if absent; if present it must be exactly ours (enabled, BEFORE INSERT ROW, this function).
+do $$ declare tg record; begin
+ select t.tgenabled,(select pn.nspname||'.'||p.proname from pg_proc p join pg_namespace pn on pn.oid=p.pronamespace where p.oid=t.tgfoid) fn,(t.tgtype & 1)=1 is_row,(t.tgtype & 2)=2 is_before,(t.tgtype & 28)=4 ins_only into tg
+  from pg_trigger t where t.tgrelid='public.social_approvals'::regclass and t.tgname='social_import_approval_media' and not t.tgisinternal;
+ if not found then
+  create trigger social_import_approval_media before insert on public.social_approvals for each row execute function public.social_import_require_media();
+ elsif tg.fn<>'public.social_import_require_media' or tg.tgenabled<>'O' or not tg.is_row or not tg.is_before or not tg.ins_only then
+  raise exception 'social_import_migration_incompatible: trigger social_import_approval_media already exists on public.social_approvals but is not the expected enabled BEFORE INSERT row trigger'; end if;
+end $$;
 
 do $$ declare t text; begin
  foreach t in array array['social_import_runs','social_import_map'] loop
