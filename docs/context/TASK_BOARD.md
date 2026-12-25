@@ -38,6 +38,9 @@ IMPLEMENTED LOCALLY (branch `fix/api-auth-gating`, based on F4 41487b4; not merg
 ## F4 contact reconciliation — 2026-12-14
 
 IMPLEMENTED / LOCALLY VALIDATED (not merged, deployed or applied anywhere): filter-injection fixes, shared identity resolver with ambiguity results, association preservation. Country-aware phone identity implemented (no cross-country last-10 matches; legacy last-10-only rows go to review). Full 809 tests, tsc, build PASS. Independent QA and security review pending. Owner decisions open: (1) authenticate or disable the unauthenticated `api/contacts.ts` actions incl. `mergeContacts` (CONTACT-001A did this with a UI rewrite, not ported); (2) hosted `security_invoker` view migration (needs backup and approval, not ported); (3) whether to add a persistent duplicate-review queue (new table, owner approval). Evidence: `docs/work-packets/planning/WP-F4-CONTACT-RECONCILIATION.md`.
+## WP-WA-01 delivery/read receipts — 2026-12-18
+
+IMPLEMENTED on `feat/wa-receipts` (gated by `WA_RECEIPTS_ENABLED`, off by default; migration `20261218000000_whatsapp_delivery_status.sql` NOT applied). Payload shape verified from Evolution source only; live 2.3.7 unobserved (needs owner-approved controlled test message). Pending: apply migration (owner), webhook authentication decision, wire `delivery_status` into the `messages` read action and UI. See `docs/work-packets/active/WP-WA-01.md`.
 
 ## WooCommerce webhook/auth repair — 2026-12-06
 
