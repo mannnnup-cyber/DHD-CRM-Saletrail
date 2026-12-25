@@ -120,7 +120,7 @@ const Settings: React.FC = () => {
     if (!forwardPollPhone) return;
     const interval = setInterval(async () => {
       try {
-        const r = await fetch('/api/whatsapp?action=getForwardStatus');
+        const r = await fetch('/api/whatsapp?action=getForwardStatus', { headers: authHeaders() });
         const data = await r.json();
         if (data.success) {
           setForwardStatus(data.forwardStatus || {});
@@ -392,7 +392,7 @@ const Settings: React.FC = () => {
     try {
       const [devR, fwdR] = await Promise.all([
         fetch('/api/users?action=listDevices', { headers: authHeaders() }),
-        fetch('/api/whatsapp?action=getForwardStatus').catch(() => ({ ok: false, json: async () => ({ success: false }) } as Response)),
+        fetch('/api/whatsapp?action=getForwardStatus', { headers: authHeaders() }).catch(() => ({ ok: false, json: async () => ({ success: false }) } as Response)),
       ]);
       const devData = await devR.json();
       const fwdData = fwdR.ok ? await fwdR.json() : { success: false };
@@ -426,7 +426,7 @@ const Settings: React.FC = () => {
     try {
       const r = await fetch('/api/whatsapp?action=sendForwardCommand', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           devicePhone,
           command: 'verify_status',
@@ -471,7 +471,7 @@ const Settings: React.FC = () => {
     try {
       const r = await fetch('/api/whatsapp?action=sendForwardCommand', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           devicePhone,
           command,
@@ -636,7 +636,7 @@ const Settings: React.FC = () => {
   const loadAutomationRules = async () => {
     setAutomationLoading(true);
     try {
-      const r = await fetch('/api/crm?target=automation&action=getStatus');
+      const r = await fetch('/api/crm?target=automation&action=getStatus', { headers: authHeaders() });
       if (r.ok) { const d = await r.json(); setAutomationRules(d.rules || []); }
     } catch (_) {}
     finally { setAutomationLoading(false); }
@@ -647,7 +647,7 @@ const Settings: React.FC = () => {
     try {
       await fetch('/api/crm?target=automation&action=toggleRule', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ ruleId, isActive }),
       });
       setAutomationRules(prev => prev.map(r => r.id === ruleId ? { ...r, is_active: isActive } : r));
@@ -659,7 +659,7 @@ const Settings: React.FC = () => {
     setAutomationRunning(true);
     setAutomationRunResult(null);
     try {
-      const r = await fetch('/api/crm?target=automation&action=run');
+      const r = await fetch('/api/crm?target=automation&action=run', { headers: authHeaders() });
       const d = await r.json();
       setAutomationRunResult(d.success ? `✓ ${d.tasksCreated} task${d.tasksCreated !== 1 ? 's' : ''} created across ${d.rulesRun} rules` : `Error: ${d.error}`);
       await loadAutomationRules();

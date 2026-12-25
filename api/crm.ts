@@ -1,5 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { authenticateRequest, MANAGER_ROLES, type ApiCaller } from '../src/lib/api-auth.js';
+import { verifyCron } from '../src/lib/webhook-security.js';
 
 const _url = process.env.SUPABASE_PROJECT_URL || process.env.VITE_SUPABASE_URL || '';
 const _key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -498,10 +500,28 @@ async function unlinkContact(req: VercelRequest, res: VercelResponse) {
 // Combined handler
 // ---------------------------------------------------------------------------
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  // WP-SEC-01: no wildcard CORS (the SPA is same-origin); Authorization is a permitted header.
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Cron-Secret');
   if (req.method === 'OPTIONS') return res.status(200).end();
+  // Session required for everything except the cron entry point, which carries its own proof
+  // (CRON_SECRET, checked below) and the open analyze target (see below). toggleRule changes automation behaviour: owner/manager only.
+  // OPEN (P0, owner decision pending): target=analyze is left ungated because the Android companion
+  // may call it without a token; it needs a companion token design (separate packet), see WP-SEC-01.
+  const isCronRun = req.query.target === 'automation' && req.query.action === 'run';
+  const isOpenAnalyze = req.query.target === 'analyze';
+  // WP-RUNNOW-01: the automation run accepts EITHER the cron proof (CRON_SECRET via verifyCron, used by the scheduler)
+  // OR a verified owner/manager session (Settings "Run now", no secret in the browser). Neither -> 401/403 from the gate.
+  const cronSecret = process.env.CRON_SECRET || '';
+  const cronProofOk = isCronRun && verifyCron({
+    headers: req.headers as Record<string, unknown>, querySecret: req.query.secret, configuredSecret: cronSecret, mode: 'lenient',
+  }).ok;
+  let caller: ApiCaller | null = null;
+  if (!isOpenAnalyze && !cronProofOk) {
+    const managerOnly = (req.query.target === 'automation' && req.query.action === 'toggleRule') || isCronRun;
+    caller = await authenticateRequest(req, res, managerOnly ? MANAGER_ROLES : undefined);
+    if (!caller) return;
+  }
   if (!supabase) return res.status(503).json({ error: 'Supabase not configured' });
 
   const { target, action } = req.query as Record<string, string>;
@@ -608,9 +628,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // ── Opportunities ─────────────────────────────────────────────────────────
   if (target === 'opportunities') {
     if (action === 'dismiss' && req.method === 'POST') {
-      const { ruleKey, sourceId, dismissedBy } = req.body || {};
+      const { ruleKey, sourceId } = req.body || {};
+      // dismissed_by comes from the verified session only, never from the request body (WP-RUNNOW-01).
+      const dismissedBy = caller?.userId ?? null;
       if (!ruleKey || !sourceId) return res.status(400).json({ error: 'ruleKey and sourceId required' });
-      await supabase.from('dismissed_opportunities').insert({ rule_key: ruleKey, source_id: sourceId, dismissed_by: dismissedBy || null });
+      await supabase.from('dismissed_opportunities').insert({ rule_key: ruleKey, source_id: sourceId, dismissed_by: dismissedBy });
       return res.status(200).json({ success: true });
     }
 
@@ -646,9 +668,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // ── Automation ────────────────────────────────────────────────────────────
   if (target === 'automation') {
     if (action === 'run') {
-      const secret = (req.headers['x-cron-secret'] as string) || (req.query.secret as string);
-      const configured = process.env.CRON_SECRET;
-      if (configured && secret !== configured) return res.status(401).json({ error: 'Unauthorized' });
+      // Authorization (cron proof or owner/manager session) was enforced above.
       return runAutomation(req, res);
     }
     if (action === 'getStatus') return getAutomationStatus(req, res);

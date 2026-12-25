@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
 import { Smartphone, Copy, Check, X } from 'lucide-react';
+import DeviceTokensPanel from './DeviceTokensPanel';
 
 interface CompanionConnectProps {
   /** Render as a centered modal overlay (true) or an inline card (false). */
@@ -45,7 +46,7 @@ const CompanionConnect: React.FC<CompanionConnectProps> = ({ asModal = false, on
   };
 
   const card = (
-    <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6 max-w-sm w-full">
+    <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6 max-w-sm w-full max-h-[90vh] overflow-y-auto">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <div className="w-9 h-9 bg-amber-500/10 rounded-lg flex items-center justify-center">
@@ -86,6 +87,7 @@ const CompanionConnect: React.FC<CompanionConnectProps> = ({ asModal = false, on
           {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
         </button>
       </div>
+      <DeviceTokensPanel />
     </div>
   );
 

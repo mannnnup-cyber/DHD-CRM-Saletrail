@@ -7,6 +7,16 @@ project/validate sanitized unknown reasons without changing mutation authority.
 `tests/browser/label-regressions.mjs` exports synthetic rendered assertions.
 Evidence and limits: `docs/WHATSAPP-LABEL-READ-RECOVERY.md`.
 
+WP-SEC-02 (local branch, 2026-12-16): `src/lib/safe-fetch.ts` SSRF-safe HTML fetch used by `scrapeWebsite`; tests `tests/safe-fetch.test.ts`; see `docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md`.
+
+WP-SEC-06 (local branch, 2026-12-21): `src/lib/device-endpoint-auth.ts` gates `sendForwardCommand`, `getForwardStatus`, `getInsights`, `getGSMCalls`; test `tests/device-endpoints-auth.test.ts`.
+
+WP-SEC-05 (local branch, 2026-12-17): `src/lib/device-auth.ts`, `src/lib/device-tokens-admin.ts`, `DeviceTokensPanel.tsx`, migration `20261217000100_device_tokens.sql`; tests `tests/device-token-auth.test.ts`, `tests/device-tokens-migration.test.ts`, `tests/device-tokens-migration.pg.test.ts` (real PG, opt-in); env `DEVICE_TOKEN_ENFORCE`; see `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
+
+WP-SEC-01 (local branch, 2026-12-16): `src/lib/api-auth.ts` gates api/contacts.ts, api/crm.ts, api/tasks.ts; tests `tests/api-auth-gating.test.ts`, `tests/spa-api-auth-headers.test.ts`; see `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`.
+
+F4 contact reconciliation (local branch, 2026-12-14): `src/lib/contacts/identity.ts` is the one shared contact identity resolver; see `docs/work-packets/planning/WP-F4-CONTACT-RECONCILIATION.md`.
+
 This file explains the key files, folders, routes, dependencies, integrations,
 and environment variables in the project. The JSON block is intended to stay
 parseable by AI tools and harness systems.
@@ -80,9 +90,19 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
   ],
   "apiEndpoints": [
     { "file": "api/recovery-clear.ts", "purpose": "POST-only recovery completion: request-scoped anon client verifies recovery OTP, updates password in recovered session, then clears active verified user's forced-change flag; rejects bearer-only cleanup; reports partial cleanup failure without exposing secrets", "risk": "One-time recovery token authorization and password update; no admin password mutation" },
-    { "file": "api/crm.ts", "purpose": "Core CRM engine: automation runner (cron), opportunity/action-list rules, team statistics endpoint", "actions": ["runAutomation (cron)", "opportunities", "teamStats"], "risk": "Automation logic creates tasks in Supabase; changes here affect daily pipeline execution" },
+    { "file": "api/crm.ts", "purpose": "Core CRM engine: automation runner (cron), opportunity/action-list rules, team statistics endpoint", "actions": ["runAutomation (cron proof or owner/manager session)", "opportunities (dismiss records session user)", "teamStats"], "risk": "Automation logic creates tasks in Supabase; changes here affect daily pipeline execution" },
     { "file": "api/tasks.ts", "purpose": "Task CRUD: GET (list with contact+rep name joins), POST (create), PATCH (update/toggle complete)", "actions": ["GET /api/tasks", "POST /api/tasks", "PATCH /api/tasks"], "note": "Created because browser Supabase client is broken — Tasks.tsx must use this endpoint" },
-    { "file": "api/contacts.ts", "purpose": "Contact identity resolution, list, get by id, migrate leads", "actions": ["list", "get", "resolve", "migrate"] },
+    { "file": "api/contacts.ts", "purpose": "Contact identity resolution (shared helper; 409 ambiguous), list, get by id, migrate leads, parameterised search/searchOrders (no .or() interpolation). Every action requires a session (WP-SEC-01); owner/manager only for mergeContacts, migrate, enrichment", "actions": ["list", "get", "resolve", "migrate", "search", "searchOrders"] },
+    { "file": "src/lib/safe-fetch.ts", "purpose": "WP-SEC-02 safeFetchHtml + WP-SEC-04 safeFetchMedia: SSRF-safe fetch (public IPs only, DNS-pinned connection, manual redirects max 3, generic errors; HTML 8s/1MB or media 20s/4.4MB; optional exact internal host:port exception); used by api/contacts.ts scrapeWebsite and src/lib/whatsapp/media-server.ts proxyMediaUrl", "dependsOn": [] },
+    { "file": "src/lib/device-endpoint-auth.ts", "purpose": "WP-SEC-06 gate for sendForwardCommand/getForwardStatus/getInsights/getGSMCalls (session roles or phone-bound device token; anonymous never for forward command or GSM calls)" },
+    { "file": "src/lib/device-auth.ts", "purpose": "WP-SEC-05 per-device bearer token verification (SHA-256 lookup, timingSafeEqual, revoked/phone-bound checks), deviceAuthMode() from DEVICE_TOKEN_ENFORCE === 'true' (default off), gate for api/whatsapp.ts companion actions" },
+    { "file": "src/lib/device-tokens-admin.ts", "purpose": "WP-SEC-05 owner-only deviceTokenCreate/List/Revoke, routed from api/whatsapp.ts; raw token returned once, never hashes" },
+    { "file": "src/components/DeviceTokensPanel.tsx", "purpose": "WP-SEC-05 owner UI inside CompanionConnect to create, copy-once, list and revoke phone tokens" },
+    { "file": "supabase/migrations/20261217000100_device_tokens.sql", "purpose": "WP-SEC-05 additive, repeatable device_tokens table with compatibility verification (RLS, no policies, service_role only); NOT applied" },
+    { "file": "tests/device-tokens-migration.pg.test.ts", "purpose": "WP-SEC-05 real PostgreSQL migration tests (repeat, partial, incompatible, privileges, mutations); skipped unless FOLLOPS_TEST_PG_URL" },
+    { "file": "src/lib/api-auth.ts", "purpose": "WP-SEC-01 shared session gate authenticateRequest(req,res,roles?) for api/contacts.ts, api/crm.ts, api/tasks.ts (Bearer -> getUser -> active user_profiles -> optional roles); api/users.ts keeps its own copy", "dependsOn": [] },
+    { "file": "src/lib/contacts/identity.ts", "purpose": "WP-F4 single identity resolver shared by WhatsApp, email, WooCommerce, GSM and /api/contacts: parameterised exact lookups, last-10-digit phone identity, phoneFromChatId (no LID/group), ambiguous/error outcomes, in-process creation lock, never merges", "dependsOn": [] },
+    { "file": "src/lib/contacts/fake-contacts.ts", "purpose": "Test-only PostgREST-like contacts fake (throws on .or()); no production importer" },
     { "file": "api/whatsapp.ts", "purpose": "WhatsApp: inbox, send, webhook (Green API + Evolution API), GSM call sync, device management", "actions": ["send", "getMessages", "getAllCalls", "addGSMCall", "getGSMCalls", "getDevices", "updateDeviceName", "addWhatsAppCall", "getLatestRelease", "checkVersion"], "risk": "Handles private customer messaging data; supports two provider formats (Green API + Evolution API)" },
     { "file": "api/woocommerce.ts", "purpose": "WooCommerce: order/customer sync, product fetch, order list", "actions": ["orders", "customers", "products", "syncOrders (per_page, page, max_pages)", "test", "configured"], "envVariables": ["WC_STORE_URL", "WC_CONSUMER_KEY", "WC_CONSUMER_SECRET"], "dependsOn": ["src/lib/woocommerce/orders.ts", "src/lib/woocommerce/persist.ts"], "risk": "Credentials and third-party API; syncOrders modifies contacts and woo_orders tables; endpoint is unauthenticated with CORS * (Stage 2 API auth)" },
     { "file": "api/woocommerce-webhook.ts", "purpose": "Dedicated WooCommerce webhook receiver: raw-body HMAC verification (bodyParser disabled), save-time ping ack, order.created/order.updated upsert into woo_orders", "envVariables": ["WC_WEBHOOK_SECRET"], "dependsOn": ["src/lib/webhook-security.ts", "src/lib/woocommerce/persist.ts"], "risk": "Public endpoint — fail-closed HMAC; security-sensitive" },

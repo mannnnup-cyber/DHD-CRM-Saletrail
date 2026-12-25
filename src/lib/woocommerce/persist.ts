@@ -7,93 +7,22 @@
  */
 
 import { dbStatusFallback, mapWooOrderToRow } from './orders.js';
+import { resolveContactId } from '../contacts/identity.js';
 
-export function normalizePhone(raw: string): string {
-  const digits = (raw || '').replace(/[^\d]/g, '');
-  return digits.length > 10 ? digits.slice(-10) : digits;
-}
-
-const CONTACT_COLUMNS = 'id, email, phone, phone_normalized, company, sources';
-
-/** Escape LIKE metacharacters so an email is matched literally by ilike. */
-const escapeLike = (s: string): string => s.replace(/[\\%_]/g, c => `\\${c}`);
+// Identity resolution is shared with WhatsApp/email/GSM (WP-F4): no filter-string
+// interpolation, exact verification, and ambiguity is never auto-merged.
+export { normalizePhone } from '../contacts/identity.js';
 
 /**
- * Find the existing contact for an email and/or phone.
- *
- * SECURITY: the previous version interpolated the (checkout-controlled) email
- * into a PostgREST `.or('email.ilike.<email>,...')` string. Commas/parentheses
- * could change the filter's meaning, and `%`, `_` and `*` are ilike wildcards
- * (`john_smith@x.com` matched `johnXsmith@x.com`), so an order could be linked
- * to — and overwrite the stats of — an unrelated customer. Now: values go
- * through the query builder (encoded, never parsed as filter grammar), and every
- * candidate is verified for an EXACT match in code, which also covers `*`
- * (PostgREST turns it into `%` and it cannot be escaped).
+ * Find the single matching contact (filling gaps) or create one. Returns null
+ * when the identity is ambiguous or the lookup failed: the order is then saved
+ * unlinked for human review rather than attached to a guessed customer.
  */
-async function findExistingContact(sb: any, emailLower: string, phoneNorm: string): Promise<any | null> {
-  if (emailLower) {
-    const { data } = await sb
-      .from('contacts')
-      .select(CONTACT_COLUMNS)
-      .ilike('email', escapeLike(emailLower))
-      .limit(5);
-    const hit = (data || []).find((c: any) => String(c?.email || '').toLowerCase().trim() === emailLower);
-    if (hit) return hit;
-  }
-  if (phoneNorm) {
-    const { data } = await sb
-      .from('contacts')
-      .select(CONTACT_COLUMNS)
-      .eq('phone_normalized', phoneNorm)
-      .limit(5);
-    const hit = (data || []).find((c: any) => c?.phone_normalized === phoneNorm);
-    if (hit) return hit;
-  }
-  return null;
-}
-
-/** Find a contact by email/phone (filling gaps on the match) or create one. */
-export async function resolveContact(
+export function resolveContact(
   sb: any,
   opts: { name: string; email?: string; phone?: string; company?: string; source: string },
 ): Promise<string | null> {
-  const emailLower = (opts.email || '').toLowerCase().trim();
-  const phoneNorm = normalizePhone(opts.phone || '');
-  if (emailLower || phoneNorm) {
-    const existing = await findExistingContact(sb, emailLower, phoneNorm);
-    if (existing) {
-      const updates: Record<string, any> = {};
-      if (emailLower && !existing.email) updates.email = emailLower;
-      if (phoneNorm && !existing.phone_normalized) {
-        updates.phone_normalized = phoneNorm;
-        if (opts.phone) updates.phone = opts.phone;
-      }
-      if (opts.company && !existing.company) updates.company = opts.company;
-      const existingSources: string[] = existing.sources || [];
-      if (opts.source && !existingSources.includes(opts.source)) updates.sources = [...existingSources, opts.source];
-      if (Object.keys(updates).length > 0) await sb.from('contacts').update(updates).eq('id', existing.id);
-      return existing.id;
-    }
-  }
-  const { data, error } = await sb
-    .from('contacts')
-    .insert({
-      name: opts.name || 'Unknown',
-      email: emailLower || null,
-      phone: opts.phone || null,
-      phone_normalized: phoneNorm || null,
-      company: opts.company || null,
-      source: opts.source,
-      sources: [opts.source],
-      status: 'NEW',
-    })
-    .select('id')
-    .single();
-  if (error) {
-    console.error('[woocommerce] resolveContact error:', error.message);
-    return null;
-  }
-  return data.id;
+  return resolveContactId(sb, opts, 'woocommerce');
 }
 
 const isCheckViolation = (e: any): boolean =>
@@ -200,20 +129,27 @@ export async function syncWooOrders(
         continue;
       }
       const mapped = mapWooOrderToRow(o);
-      const contactId =
-        mapped.customer_email || mapped.customer_phone
-          ? await resolveContact(sb, {
+      // An order already linked to a customer is NEVER re-pointed by a re-sync or a
+      // webhook replay (the billing email/phone may since belong to someone else).
+      // If the lookup fails we do not guess either: the order is saved without a link
+      // change and the existing association is preserved by the upsert.
+      const prior = await sb.from('woo_orders').select('contact_id').eq('woo_order_id', String(mapped.woo_order_id));
+      const linkedBefore: string | undefined = prior?.error ? undefined : (prior?.data || []).find((r: any) => r?.contact_id)?.contact_id;
+      const contactId: string | null = linkedBefore
+        ? linkedBefore
+        : prior?.error || !(mapped.customer_email || mapped.customer_phone)
+          ? null
+          : await resolveContact(sb, {
               name: mapped.customer_name || 'WooCommerce Customer',
               email: mapped.customer_email || undefined,
               phone: mapped.customer_phone || undefined,
               company: o.billing?.company || undefined,
               source: 'WOOCOMMERCE',
-            })
-          : null;
+            });
 
-      // Only send contact_id when we have one, so a re-sync never unlinks an order.
+      // Only send contact_id for a NEW link, so a re-sync never unlinks or reassigns an order.
       const row: Record<string, any> = { ...mapped, synced_at: new Date().toISOString() };
-      if (contactId) row.contact_id = contactId;
+      if (contactId && !linkedBefore) row.contact_id = contactId;
 
       const saved = await upsertWooOrder(sb, row);
       if (!saved.ok) {

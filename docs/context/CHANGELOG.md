@@ -35,6 +35,48 @@ Entries are newest first. Each entry covers a development session or sprint.
 - **Concurrency proof:** `tests/publishing-import-concurrency.pg.test.ts` (skipped unless `FOLLOPS_TEST_PG_URL` is set) ran the real migrations on native PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu with 8/16 separate-connection barrier-released callers: 12 posts/12 map rows, no errors; same-request replay 1 run; CAS and manual-edit races safe; removing the pack lock and ON CONFLICT cleanup demonstrably fails. Commands in the WP doc.
 - **Review follow-ups (security should-fix):** invalid `proposedAt` now blocks one item instead of aborting the transaction; object URLs are revoked on unmount.
 - **Gates:** hosted migration, media upload (WP-SOCIAL-02b), live publication remain owner-gated and unperformed; write gate unchanged. GitNexus unavailable; callers mapped by grep.
+## 2026-12-18 — WP-RUNNOW-01 Settings "Run now" session auth (branch `fix/run-now-session-auth`, stacked on `feat/device-token`, local)
+
+- **Security/Fix:** `crm?target=automation&action=run` now accepts a valid cron proof (`verifyCron`: Bearer, `X-Cron-Secret`, `?secret=`) OR a verified owner/manager session via `authenticateRequest`; other roles get 403, anonymous 401. Settings "Run now" sends `authHeaders()`, no secret in the browser. `opportunities&action=dismiss` stores `dismissed_by` from the session user, ignoring any `dismissedBy` in the body. No new api file. When `CRON_SECRET` is unset the legacy lenient behaviour is unchanged. Tests: `tests/run-now-session-auth.test.ts`. WP: `docs/work-packets/planning/WP-RUNNOW-01.md`.
+## 2026-12-25 — WP-SEC-05: device_tokens migration hardening after security review (PR #48)
+
+- **What:** the migration now refuses (rolls back, no change) a pre-existing `device_tokens` table that carries any RLS policy, a same-named `device_tokens_guard()` function that is not ours, or a same-named trigger bound to a different function. Tests: 3 new incompatible-object cases (25 total on real PG16). Remaining LOW note: check-constraint verification is substring-based.
+
+## 2026-12-21 - WP-SEC-06 remaining anonymous endpoints (branch `feat/device-endpoints`, local, not deployed)
+
+- **Security:** `sendForwardCommand` (owner/manager or phone-bound device token, never anonymous), `getForwardStatus`/`getInsights` (session or phone-bound token; reps limited to own phone), `getGSMCalls` (session only; reps own rows) are gated in `api/whatsapp.ts` via `src/lib/device-endpoint-auth.ts`. SPA sends `authHeaders()`. Companion must send its device token on these calls. Details: `docs/work-packets/planning/WP-SEC-06-REMAINING-ANONYMOUS-DEVICE-ENDPOINTS.md`.
+
+## 2026-12-17 — WP-SEC-05 per-device tokens (branch `feat/device-token`, local, server side, not deployed)
+
+- **Security (WP-SEC-05 migration):** `20261217000100_device_tokens.sql` made safely repeatable and additive (IF NOT EXISTS table/index, CREATE OR REPLACE guard, trigger recreated, idempotent RLS/grants) with a verification block that aborts with a clear error on an incompatible existing `device_tokens` table. Still not applied to hosted. New real-PostgreSQL test `tests/device-tokens-migration.pg.test.ts` (opt-in via `FOLLOPS_TEST_PG_URL`).
+- **Security:** companion endpoints (`addGSMCall`, `addWhatsAppCall`, `getDeviceCommands`, `ackCommand`, recordings `uploadRecording`) accept per-device bearer tokens (`device_tokens`, hashed, optional phone binding). Enforcement is off by default (`DEVICE_TOKEN_ENFORCE=true` to enable); tokenless calls are counted in logs; bad/revoked tokens are always 401. `api/recordings.ts` list/transcript need a session, transcribe needs owner/manager. Owner-only create/list/revoke actions plus a small panel in Companion connect. Migration not applied. `getTranscript` is limited to the caller's own recordings for non-managers; `devicePhone` is required when creating a token. Details and rollout: `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
+
+## 2026-12-17 — WP-SEC-04 WhatsApp mediaProxy SSRF (branch `fix/media-proxy-ssrf`, local, not deployed)
+
+- **Security:** `mediaProxy?url=` previously fetched any http/https URL for any authenticated user. It now requires an exact stored `media_url` match or the configured Evolution host, and fetches through `safeFetchMedia` (public IPs, pinned, revalidated redirects, image/audio/video/pdf only, 4.4MB cap). Opt-in `WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION=true` exempts exactly the configured Evolution host:port (default off). `msgId` mode unchanged. Tests: `tests/f1-media-api.test.ts`, `tests/safe-fetch.test.ts`.
+
+## 2026-12-16 — WP-SEC-01 API auth gating (branch `fix/api-auth-gating`, local, not deployed)
+
+- **Security:** `api/contacts.ts`, `api/crm.ts` and `api/tasks.ts` were fully anonymous with CORS `*` and the service-role client. All actions now require a verified session plus active profile (`src/lib/api-auth.ts`, same contract as `api/users.ts`); owner/manager only for `mergeContacts`, `migrate`, enrichment (spend/SSRF) and automation `toggleRule`. Exempt: cron `automation&action=run` (CRON_SECRET) and `target=analyze` (open P0, companion token design needed). Wildcard CORS removed on the three endpoints.
+- **SPA:** `authHeaders()` on every gated SPA call (the scan test pins the set: 26 gated calls plus the single allow-listed Settings cron 'Run now' call); scan test prevents regressions.
+- **Release:** ship client and server together; re-login after deploy; verify cron. Open owner questions in `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`. Full suite 1035 passing, tsc and build pass.
+
+## 2026-12-16 — WP-SEC-02 scraper SSRF guard (branch `fix/scrape-ssrf-guard`, local, not deployed)
+
+- **Security:** `scrapeWebsite` in `api/contacts.ts` now uses `src/lib/safe-fetch.ts`: http/https on 80/443 only, no userinfo, all resolved addresses must be public (IPv4/IPv6/mapped/obfuscated forms), connection pinned to the validated IP, manual redirects (max 3, each revalidated, no https->http), 8s total, 1MB cap, HTML only, generic errors. Extraction logic unchanged.
+- **Tests:** 75 new tests, no external network; three guards mutation-checked. Full suite 1110 passing, tsc and build pass. Other fetch sites listed in `docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md`.
+
+---
+
+## 2026-12-14 — F4 contact reconciliation (branch `feat/f4-contact-reconciliation`, local, not deployed)
+
+- **Security:** `api/contacts.ts` `resolve`, `search` and `searchOrders`, plus the duplicated resolvers in `api/whatsapp.ts` and `api/email.ts` and the fuzzy last-9 `.or()` in `addWhatsAppCall`, interpolated user input into PostgREST `.or()` filters (same class as the WooCommerce finding). All now use parameterised `.ilike/.eq` queries with exact in-code verification (`src/lib/contacts/identity.ts`). Reviewed-safe interpolation left in place: WhatsApp search (quoted/escaped), inbox cursor (uuid/timestamp validated).
+- **Identity:** one shared resolver for WhatsApp, email, WooCommerce, GSM and `/api/contacts`. Phone identity is country-aware (2026-12-14 follow-up): same full E.164 number matches; Jamaican 7-digit, 876/658 and 1876/1658 forms normalise to +1876/+1658; the same last 10 digits under a different or unprovable country code (including legacy last-10-only rows) is `ambiguous`, never a match; WhatsApp `@lid`, group and broadcast ids are not phones. Multiple candidates (shared phone, email and phone owned by different contacts, existing duplicates) return `ambiguous`: nothing is linked, created, filled or merged (`resolve` returns 409 with a count only). A failed lookup no longer creates a duplicate. A per-process lock serialises concurrent resolves for the same identifier.
+- **Association preservation:** WooCommerce re-sync/webhook never re-points an already-linked order; email lead conversion fills `contact_id` only when empty.
+- **Behaviour changes to note:** group/LID WhatsApp messages no longer create junk contacts; GSM calls now match Jamaican contacts in any stored form (previously never matched); legacy contacts with no raw phone proving the country show as review instead of auto-linking; ambiguous orders/messages are saved unlinked.
+- **Tests:** full suite 748 passing in 41 files (baseline 659 in 37); tsc and build pass. Existing-test edits are audited in the WP file. CONTACT-001A: not rebased; decisions per part in the WP file. Hosted behaviour and cross-instance concurrency are unverified.
+
+---
 
 ## 2026-12-10 — Re-link phone for a connected-but-silent WhatsApp session (branch `feat/whatsapp-relink`)
 

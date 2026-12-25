@@ -13,6 +13,29 @@ Review: branch `feat/content-pack-import` (on `feat/content-studio-refresh` @ `e
 ## WP-SOCIAL-01 — Content Studio port — 2026-12-13
 
 Review: branch `feat/content-studio-refresh` (draft PR #38) holds BB-01..07 on master `e0c4c55`; tsc, 706 tests and build pass; independent QA and security review PASS with no blocker (pre-apply decisions recorded in `docs/BRIGHTBEAN-CONTENT-STUDIO-DELIVERY.md`, notably user-deletion foreign keys). Migration hardened 2026-12-25: `20261018000100_brightbean_content_studio.sql` is now safely repeatable (additive only; verifier aborts the transaction with a clear error on an incompatible same-named table; real PG16 proof, 24 tests incl. 7 mutation proofs). Still unapplied on hosted. Not merged, migrated or deployed. Next: WP-SOCIAL-02 importer (needs this branch), then owner-gated WP-SOCIAL-03.
+## WP-SEC-06 remaining anonymous endpoints - 2026-12-21
+IMPLEMENTED LOCALLY (branch `feat/device-endpoints` on PR #49 head ad277dc; no PR, not deployed; Security + QA review pending). Companion patch required before `DEVICE_TOKEN_ENFORCE=true`. Evidence: `docs/work-packets/planning/WP-SEC-06-REMAINING-ANONYMOUS-DEVICE-ENDPOINTS.md`.
+
+## WP-RUNNOW-01 Settings Run now session auth — 2026-12-18
+IMPLEMENTED LOCALLY (branch `fix/run-now-session-auth`, on `feat/device-token`; no PR, not deployed; Security + QA review pending). Evidence: `docs/work-packets/planning/WP-RUNNOW-01.md`.
+
+## WP-SEC-05 device tokens (server side) — 2026-12-17
+IMPLEMENTED LOCALLY (branch `feat/device-token`, based on `fix/media-proxy-ssrf` a7c7db6; not merged, deployed or migrated; Security + QA review pending): per-device bearer tokens for companion endpoints and `api/recordings.ts`, enforce flag default off, owner-only token management. NEXT: companion-app patch (separate repo branch, owner builds APK), then rollout per the WP. Evidence: `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
+
+UPDATE 2026-12-24: device_tokens migration rewritten to be safely repeatable (verification block, idempotent statements); still unapplied; real-PG test added (`FOLLOPS_TEST_PG_URL`).
+
+## WP-SEC-04 mediaProxy SSRF — 2026-12-17
+IMPLEMENTED LOCALLY (branch `fix/media-proxy-ssrf`, based on `fix/scrape-ssrf-guard` 49912c0; not merged or deployed; Security + QA review pending): `mediaProxy` URL mode relays only URLs exactly equal to a stored `whatsapp_messages.media_url` or on the configured Evolution host, fetched via new `safeFetchMedia` (public IPs, pinned, revalidated redirects, media types, 4.4MB cap). Optional owner flag `WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION` (default off) exempts exactly the Evolution host:port. See `docs/work-packets/planning/WP-SEC-04-MEDIAPROXY-SSRF.md`.
+
+## WP-SEC-02 scraper SSRF guard — 2026-12-16
+IMPLEMENTED LOCALLY (branch `fix/scrape-ssrf-guard`, based on `fix/api-auth-gating` e5d7b91; not merged or deployed): `src/lib/safe-fetch.ts` used by `scrapeWebsite` (public IPs only, pinned connection, 3 manual redirects, 8s, 1MB, HTML only, generic errors). 1110 tests, tsc, build PASS. Independent security review pending. Follow-up: other user-influenced fetches (whatsapp media URLs) listed in the WP doc. Evidence: `docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md`.
+
+## WP-SEC-01 API auth gating — 2026-12-16
+IMPLEMENTED LOCALLY (branch `fix/api-auth-gating`, based on F4 41487b4; not merged or deployed): session gate on `api/contacts.ts`, `api/crm.ts`, `api/tasks.ts`, owner/manager for merge/migrate/enrichment/toggleRule, SPA sends tokens, wildcard CORS removed. 1035 tests, tsc, build PASS. Independent security and QA review pending. OPEN P0 owner questions: `crm?target=analyze` and `api/recordings.ts` ungated pending companion token design; `CRON_SECRET` must be set (cron run fails open if unset). Evidence: `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`.
+
+## F4 contact reconciliation — 2026-12-14
+
+IMPLEMENTED / LOCALLY VALIDATED (not merged, deployed or applied anywhere): filter-injection fixes, shared identity resolver with ambiguity results, association preservation. Country-aware phone identity implemented (no cross-country last-10 matches; legacy last-10-only rows go to review). Full 809 tests, tsc, build PASS. Independent QA and security review pending. Owner decisions open: (1) authenticate or disable the unauthenticated `api/contacts.ts` actions incl. `mergeContacts` (CONTACT-001A did this with a UI rewrite, not ported); (2) hosted `security_invoker` view migration (needs backup and approval, not ported); (3) whether to add a persistent duplicate-review queue (new table, owner approval). Evidence: `docs/work-packets/planning/WP-F4-CONTACT-RECONCILIATION.md`.
 
 ## WooCommerce webhook/auth repair — 2026-12-06
 

@@ -1,4 +1,4 @@
-import {isMediaAction,mediaMethods,mediaActor,mediaInput,MediaInputError,knownMediaId,proxyBuffer,proxyHeaders,safeProxyMime,boundedProxyBytes} from '../src/lib/whatsapp/media-server.js';
+import {isMediaAction,mediaMethods,mediaActor,mediaInput,MediaInputError,knownMediaId,proxyBuffer,proxyHeaders,proxyMediaUrl} from '../src/lib/whatsapp/media-server.js';
 import {attachmentMetadata} from '../src/lib/whatsapp/attachments.js';
 const literalSearchPattern=(query:string)=>'%'+query.replace(/[\\%_]/g,'\\$&')+'%';
 import {providerPayload} from '../src/lib/integrations/provider-projection.js';
@@ -7,36 +7,15 @@ import { createClient } from '@supabase/supabase-js';
 import {isWhatsAppSettingsAction,settingsOwner,whatsappSettingsMethods,settingsFailure} from '../src/lib/settings/server.js';
 import {projectSetting,providerOrigin,SETTINGS_MASK} from '../src/lib/settings/projection.js';
 import { handleWhatsAppInbox } from '../src/lib/whatsapp/inbox-server.js';
+import { DEVICE_ACTIONS, gateWhatsAppDeviceAction } from '../src/lib/device-auth.js';
+import { DEVICE_ENDPOINT_ACTIONS, gateDeviceEndpoint } from '../src/lib/device-endpoint-auth.js';
+import { DEVICE_TOKEN_ADMIN_ACTIONS, handleDeviceTokenAdmin } from '../src/lib/device-tokens-admin.js';
 import { safeInstanceName, normalizePairingNumber, readConnectionState, readConnectPayload } from '../src/lib/whatsapp/reconnect-server.js';
+import { resolveContactId, findContactByPhone, phoneFromChatId } from '../src/lib/contacts/identity.js';
 
-function normalizePhone(raw: string): string {
-  const digits = (raw || '').replace(/[^\d]/g, '');
-  return digits.length > 10 ? digits.slice(-10) : digits;
-}
-
-async function resolveContact(sb: any, opts: { name: string; phone?: string; email?: string; company?: string; source: string }): Promise<string | null> {
-  const emailLower = (opts.email || '').toLowerCase().trim();
-  const phoneNorm  = normalizePhone(opts.phone || '');
-  const filters: string[] = [];
-  if (emailLower) filters.push(`email.ilike.${emailLower}`);
-  if (phoneNorm)  filters.push(`phone_normalized.eq.${phoneNorm}`);
-  if (filters.length > 0) {
-    const { data: existing } = await sb.from('contacts').select('id, email, phone, phone_normalized, company, sources').or(filters.join(',')).limit(1).maybeSingle();
-    if (existing) {
-      const updates: Record<string, any> = {};
-      if (emailLower && !existing.email)            updates.email = emailLower;
-      if (phoneNorm  && !existing.phone_normalized) { updates.phone_normalized = phoneNorm; if (opts.phone) updates.phone = opts.phone; }
-      if (opts.company && !existing.company)        updates.company = opts.company;
-      const existingSources: string[] = existing.sources || [];
-      if (opts.source && !existingSources.includes(opts.source)) updates.sources = [...existingSources, opts.source];
-      if (Object.keys(updates).length > 0) await sb.from('contacts').update(updates).eq('id', existing.id);
-      return existing.id;
-    }
-  }
-  const { data, error } = await sb.from('contacts').insert({ name: opts.name || 'Unknown', email: emailLower || null, phone: opts.phone || null, phone_normalized: phoneNorm || null, company: opts.company || null, source: opts.source, sources: [opts.source], status: 'NEW' }).select('id').single();
-  if (error) { console.error('[whatsapp] resolveContact error:'); return null; }
-  return data.id;
-}
+// Shared identity resolver (WP-F4): parameterised lookups, ambiguity leaves the record unlinked.
+const resolveContact = (sb: any, opts: { name: string; phone?: string; email?: string; company?: string; source: string }) =>
+  resolveContactId(sb, opts, 'whatsapp');
 
 // Self-contained Supabase client for Node.js — does NOT import from src/lib/supabase
 // (that file uses import.meta.env which is Vite-only and crashes in serverless)
@@ -154,6 +133,8 @@ async function setSetting(key: string, value: string): Promise<boolean> {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (['phoneLabels', 'phoneAssignments', 'phoneLabelChange', 'inboxUnread', 'inboxSeen'].includes(String(req.query.action))) return handleWhatsAppInbox(req, res);
+  // WP-SEC-05: owner-only device token management (no CORS wildcard, same placement as the inbox routes).
+  if ((DEVICE_TOKEN_ADMIN_ACTIONS as readonly string[]).includes(String(req.query.action))) return handleDeviceTokenAdmin(req, res, String(req.query.action));
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -161,6 +142,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   const configurationAction=req.query.action;
   if(configurationAction!==undefined&&typeof configurationAction!=='string')return res.status(400).json({success:false,error:'Invalid action.'});
+  // WP-SEC-05: companion-device actions need a device token (or are counted while enforcement is off).
+  // Gated here, before the switch, so the pinned case bodies are unchanged.
+  if (typeof configurationAction === 'string' && (DEVICE_ACTIONS as readonly string[]).includes(configurationAction)) {
+    if (!await gateWhatsAppDeviceAction(req, res, configurationAction)) return;
+  }
+  // WP-SEC-06: sendForwardCommand / getForwardStatus / getInsights / getGSMCalls are no longer anonymous.
+  if (typeof configurationAction === 'string' && (DEVICE_ENDPOINT_ACTIONS as readonly string[]).includes(configurationAction)) {
+    if (!await gateDeviceEndpoint(req, res, configurationAction)) return;
+  }
   if(isWhatsAppSettingsAction(configurationAction)){
     if(req.method!==whatsappSettingsMethods[configurationAction])return res.status(405).json({success:false,error:"Operation is temporarily unavailable."});
     if(!await settingsOwner(req,res,_supabaseUrl))return;
@@ -297,8 +287,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               phone = chatId.replace(/@[^@]+$/, '');
             }
 
-            const contactId = (isInbound && phone && supabase !== null)
-              ? await resolveContact(supabase, { name: senderName || phone, phone, source: 'WHATSAPP' })
+            // Only personal phone JIDs identify a contact; @lid, groups and broadcasts do not (WP-F4).
+            const contactPhone = isInbound ? phoneFromChatId(chatId) : '';
+            const contactId = (contactPhone && supabase !== null)
+              ? await resolveContact(supabase, { name: senderName || contactPhone, phone: contactPhone, source: 'WHATSAPP' })
               : null;
 
             // Evolution API sends timestamp in seconds; JS Date needs milliseconds
@@ -402,8 +394,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
               // Optional: Create interaction record for CRM
               if (inserted && inserted.length > 0) {
-                const chatPhone = callChatId.replace(/@[a-z.]+$/, '');
-                const contactResult = await resolveContact(supabase, { phone: chatPhone, name: callChatId, source: 'WHATSAPP' });
+                const chatPhone = phoneFromChatId(callChatId);
+                const contactResult = chatPhone ? await resolveContact(supabase, { phone: chatPhone, name: callChatId, source: 'WHATSAPP' }) : null;
 
                 if (contactResult) {
                   const interactionType = callType === 'video' ? 'VIDEOCALL' : 'CALL';
@@ -880,28 +872,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         // --- URL mode: direct proxy (for avatars, locally-stored media, etc.) ---
         if (!mediaUrl) return res.status(400).json({ error: 'url or msgId required' });
-        let parsed: URL;
-        try { parsed = new URL(mediaUrl); } catch { return res.status(400).json({ error: 'Invalid URL' }); }
-        // Allow both https and http (Evolution API on Railway uses http internally)
-        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-          return res.status(400).json({ error: 'HTTP/HTTPS only' });
-        }
-
-        // URL mode is public media only: never make arbitrary provider admin requests.
-        // Authenticated decryption uses the fixed msgId POST endpoint above.
-        const headers: Record<string, string> = {};
-
+        // WP-SEC-04: only stored media_url values or the configured Evolution host, fetched via the SSRF-safe media fetcher.
         try {
-          const mr = await fetch(mediaUrl, { headers,redirect:'error',signal:AbortSignal.timeout(20000) });
-          if (!mr.ok) {
-            console.error('[mediaProxy] Fetch failed:');
-            return res.status(mr.status).json({ error: "Operation is temporarily unavailable." });
-          }
-          const ct = mr.headers.get('content-type') || 'application/octet-stream';
-          if(/^(?:application|text)\/(?:[^;]*\+)?json(?:;|$)/i.test(ct.trim()))return res.status(415).json({error:'URL proxy supports media, not API responses.'});
-          const buf=await boundedProxyBytes(mr);
-          proxyHeaders(res,safeProxyMime(ct));
-          return res.send(buf);
+          const media = await proxyMediaUrl(mediaUrl, { supabase, evolutionUrl: EVOLUTION_API_URL, allowInternalEvolution: process.env.WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION === 'true' });
+          proxyHeaders(res, media.mime);
+          return res.send(media.buffer);
         } catch (err: any) {
           if(err instanceof MediaInputError)return res.status(err.status).json({success:false,error:err.message});
           console.error('[mediaProxy] Error:');
@@ -2373,19 +2348,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             const phoneNorm = String(phoneNumber).replace(/[^\d]/g, '');
             const calledAt = new Date(Number(timestamp)).toISOString();
 
-            // Look up existing contact by normalized phone
+            // Look up the unique contact by the shared phone identity (last 10 digits, like
+            // contacts.phone_normalized). cellular_calls.phone_normalized above stays full-digit:
+            // it is the existing dedupe key. Ambiguous numbers are left unlinked (WP-F4).
             let contactId: string | null = null;
             let contactName: string | null = null;
-            if (phoneNorm) {
-              const { data: contact } = await supabase
-                .from('contacts')
-                .select('id, name')
-                .eq('phone_normalized', phoneNorm)
-                .maybeSingle();
-              if (contact) {
-                contactId = contact.id;
-                contactName = contact.name || null;
-              }
+            const gsmContact = await findContactByPhone(supabase, String(phoneNumber), 'gsm');
+            if (gsmContact) {
+              contactId = gsmContact.id;
+              contactName = gsmContact.name;
             }
 
             // Upsert into cellular_calls (deduplicate on phone + timestamp)
@@ -2779,13 +2750,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         let contactName: string | null = null;
 
         if (callerAsPhone.length >= 7) {
-          const { data: contact } = await supabase
-            .from('contacts')
-            .select('id, name')
-            .or(`phone.ilike.%${callerAsPhone.slice(-9)}%,phone_normalized.ilike.%${callerAsPhone.slice(-9)}%`)
-            .limit(1)
-            .maybeSingle();
-          if (contact) { contactId = contact.id; contactName = contact.name; }
+          // Shared exact phone identity replaces the old fuzzy last-9 substring match (WP-F4).
+          const matched = await findContactByPhone(supabase, callerAsPhone, 'whatsapp-call');
+          if (matched) { contactId = matched.id; contactName = matched.name; }
         }
 
         // Look up rep info from device phone

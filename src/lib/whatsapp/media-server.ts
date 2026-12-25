@@ -1,5 +1,6 @@
 import type {VercelRequest,VercelResponse} from '@vercel/node';
 import {authenticateEmail} from '../inbox/email-server.js';
+import {safeFetchMedia,SafeFetchError,type SafeFetchOptions} from '../safe-fetch.js';
 
 export const MEDIA_BYTES=3*1024*1024;
 export const PROXY_BYTES=4_400_000;
@@ -73,4 +74,41 @@ export async function boundedProxyBytes(response:Response){
  const reader=response.body.getReader();const chunks:Buffer[]=[];let count=0;
  try{for(;;){const {value,done}=await reader.read();if(done)break;count+=value.length;if(count>PROXY_BYTES){await reader.cancel();throw new MediaInputError(413,'Media exceeds the supported response size.');}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}
  return Buffer.concat(chunks,count);
+}
+
+// WP-SEC-04: URL mode of mediaProxy. A URL is relayed only if (a) it equals, byte for byte, a media_url stored in
+// whatsapp_messages (the URLs the app itself recorded from provider payloads) or (b) it points at exactly the configured
+// Evolution API host:port. Everything else is refused before any network I/O. The fetch itself uses safeFetchMedia
+// (public addresses only, pinned connection, revalidated redirects, type + size caps). No CDN suffix allowlist: stored
+// media_url values already cover WhatsApp CDN links, and nothing in the codebase depends on a host outside them.
+/** Test seam only: lets tests inject a resolver/transport so no real network is used. */
+export const mediaFetchDeps:Pick<SafeFetchOptions,'resolver'|'transport'>={};
+function evolutionHost(evolutionUrl:string):{hostname:string;port:number}|null{
+ try{const u=new URL(evolutionUrl);if(u.protocol!=='http:'&&u.protocol!=='https:')return null;return {hostname:u.hostname.replace(/^\[|\]$/g,'').toLowerCase(),port:u.port?Number(u.port):u.protocol==='https:'?443:80};}catch{return null;}
+}
+export async function isStoredMediaUrl(supabase:any,url:string):Promise<boolean>{
+ if(!supabase)return false;
+ const {data,error}=await supabase.from('whatsapp_messages').select('id,media_url').eq('media_url',url).limit(1);
+ if(error||!data)return false;
+ return (Array.isArray(data)?data:[data]).some((row:any)=>row?.media_url===url);
+}
+export async function proxyMediaUrl(rawUrl:string,ctx:{supabase:any;evolutionUrl:string;allowInternalEvolution?:boolean}):Promise<{buffer:Buffer;mime:string}>{
+ let parsed:URL;
+ try{parsed=new URL(rawUrl);}catch{throw new MediaInputError(400,'Invalid URL');}
+ if(parsed.protocol!=='https:'&&parsed.protocol!=='http:')throw new MediaInputError(400,'HTTP/HTTPS only');
+ const evo=evolutionHost(ctx.evolutionUrl);
+ const port=parsed.port?Number(parsed.port):parsed.protocol==='https:'?443:80;
+ const isEvolution=!!evo&&parsed.hostname.replace(/^\[|\]$/g,'').toLowerCase()===evo.hostname&&port===evo.port&&!parsed.username&&!parsed.password;
+ if(!isEvolution&&!await isStoredMediaUrl(ctx.supabase,rawUrl))throw new MediaInputError(403,'URL is not available through the media proxy.');
+ try{
+  const r=await safeFetchMedia(rawUrl,{...mediaFetchDeps,maxBytes:PROXY_BYTES,allowInternalHost:ctx.allowInternalEvolution&&evo?evo:undefined});
+  return {buffer:r.body,mime:safeProxyMime(r.contentType)};
+ }catch(error){
+  if(error instanceof SafeFetchError){
+   if(error.reason==='too-large')throw new MediaInputError(413,'Media exceeds the supported response size.');
+   if(error.reason==='content-type')throw new MediaInputError(415,'URL proxy supports media, not API responses.');
+   throw new MediaInputError(502,'Media is temporarily unavailable.');
+  }
+  throw error;
+ }
 }

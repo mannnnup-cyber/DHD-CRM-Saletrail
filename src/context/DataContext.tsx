@@ -6,6 +6,7 @@ import { db, supabase } from '../lib/supabase';
 import { logger } from '../lib/logger';
 import { rowToLead, rowToDeal, rowToCall, rowToTask, rowToActivity } from '../lib/adapters';
 import { useAuth } from './AuthContext';
+import { authHeaders } from '../lib/auth';
 
 interface DataContextType {
   state: AppState;
@@ -157,7 +158,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           try {
             const r = await fetch('/api/contacts?action=resolve', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', ...authHeaders() },
               body: JSON.stringify({ name: contactName || contactPhone, phone: contactPhone, source: 'MANUAL' })
             });
             if (r.ok) {
