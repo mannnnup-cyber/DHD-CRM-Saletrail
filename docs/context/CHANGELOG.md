@@ -5,6 +5,9 @@ Entries are newest first. Each entry covers a development session or sprint.
 ## 2026-12-18 — WP-RUNNOW-01 Settings "Run now" session auth (branch `fix/run-now-session-auth`, stacked on `feat/device-token`, local)
 
 - **Security/Fix:** `crm?target=automation&action=run` now accepts a valid cron proof (`verifyCron`: Bearer, `X-Cron-Secret`, `?secret=`) OR a verified owner/manager session via `authenticateRequest`; other roles get 403, anonymous 401. Settings "Run now" sends `authHeaders()`, no secret in the browser. `opportunities&action=dismiss` stores `dismissed_by` from the session user, ignoring any `dismissedBy` in the body. No new api file. When `CRON_SECRET` is unset the legacy lenient behaviour is unchanged. Tests: `tests/run-now-session-auth.test.ts`. WP: `docs/work-packets/planning/WP-RUNNOW-01.md`.
+## 2026-12-25 — WP-SEC-05: device_tokens migration hardening after security review (PR #48)
+
+- **What:** the migration now refuses (rolls back, no change) a pre-existing `device_tokens` table that carries any RLS policy, a same-named `device_tokens_guard()` function that is not ours, or a same-named trigger bound to a different function. Tests: 3 new incompatible-object cases (25 total on real PG16). Remaining LOW note: check-constraint verification is substring-based.
 
 ## 2026-12-21 - WP-SEC-06 remaining anonymous endpoints (branch `feat/device-endpoints`, local, not deployed)
 
