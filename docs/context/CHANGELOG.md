@@ -18,6 +18,13 @@
 - **Gates:** `SOCIAL_PUBLISHING_WRITES_ENABLED` and `SOCIAL_AI_ENABLED` remain default off. No hosted, provider, credential or message change.
 - **Verification:** `tsc --noEmit` clean; full suite 706/706 across 44 files (full git history present, so `settings-scope` passes); `npm run build` passes. Real-PostgreSQL SQL tests (PGlite) are local evidence, not hosted Auth/PostgREST proof. GitNexus was unavailable; scope checked with `git diff/status`.
 - **Release gates (unchanged):** verified backup and native Postgres connection, approved migration on an isolated project first, hosted role/RLS tests, one owner-authorized live post (WP-SOCIAL-03). The Studio migration timestamp (20261018) sorts before master's `20261021172932`: apply the approved SQL explicitly, not by CLI auto-ordering.
+## 2026-12-13 — Automation run accepts Vercel's Bearer cron header (branch `fix/automation-endpoint-auth`, not merged or deployed)
+
+- **Finding (verified on master `e0c4c55`):** `api/crm.ts` read only `x-cron-secret` / `?secret=` for `?target=automation&action=run`, and allowed any caller while `CRON_SECRET` was unset. Vercel cron sends `Authorization: Bearer <CRON_SECRET>`, so setting the secret would have made the scheduled call fail with 401. PR #26's `verifyCron` helper (`src/lib/webhook-security.ts`) already supported Bearer but was never wired into `api/crm.ts`.
+- **Change:** the `run` action now uses `verifyCron` in `'lenient'` mode: Bearer, legacy header and query secret are accepted when `CRON_SECRET` is set and everything else gets 401 before any database access; with no secret the run still proceeds (so the daily job is not interrupted) and logs a warning.
+- **Tests:** `tests/crm-automation-auth.test.ts` (6): Bearer, legacy header/query, missing/wrong/wrong-length/empty proof, unset-secret warning, other actions unchanged. Full suite 665/665, `tsc` clean.
+- **Owner steps:** set `CRON_SECRET` in Vercel and redeploy; confirm the 09:00 run succeeds; then change `mode: 'lenient'` to `'strict'` in `api/crm.ts` (one word) to fail closed.
+- **Not changed (known Stage 2 item):** the rest of `api/crm.ts` is unauthenticated with CORS `*` — dashboard aggregates, `getStatus` and `toggleRule` included. A broad API authentication redesign needs its own packet and security review (AGENTS.md).
 
 Entries are newest first. Each entry covers a development session or sprint.
 
