@@ -1,5 +1,11 @@
 # Task Board — FollOps
 
+## WP-SOCIAL-02 — Draft-only content-pack importer — 2026-12-13
+
+Update 2026-12-25: migration made safely repeatable (idempotent + shape-verification DO-blocks + prerequisite check); proven on throwaway PG16 (19 tests, 7 mutation proofs). Still unapplied on hosted; owner-gated.
+
+Review: branch `feat/content-pack-import` (on `feat/content-studio-refresh` @ `e259598`), local only. Implemented and tested (PGlite against real migrations, API, UI); independent QA and security review pending. Remaining owner-gated steps: hosted migration (after WP-SOCIAL-01), WP-SOCIAL-02b media upload (design in the WP file), WP-SOCIAL-03 live publication. See `docs/work-packets/planning/WP-SOCIAL-02-DRAFT-IMPORTER.md`.
+
 ## WP-SOCIAL-01 — Content Studio port — 2026-12-13
 
 Review: branch `feat/content-studio-refresh` (draft PR #38) holds BB-01..07 on master `e0c4c55`; tsc, 706 tests and build pass; independent QA and security review PASS with no blocker (pre-apply decisions recorded in `docs/BRIGHTBEAN-CONTENT-STUDIO-DELIVERY.md`, notably user-deletion foreign keys). Migration hardened 2026-12-25: `20261018000100_brightbean_content_studio.sql` is now safely repeatable (additive only; verifier aborts the transaction with a clear error on an incompatible same-named table; real PG16 proof, 24 tests incl. 7 mutation proofs). Still unapplied on hosted. Not merged, migrated or deployed. Next: WP-SOCIAL-02 importer (needs this branch), then owner-gated WP-SOCIAL-03.

@@ -17,6 +17,21 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-25 — WP-SOCIAL-02: importer migration made safely repeatable (branch `feat/content-pack-import`, PR #40; still unapplied on hosted)
+
+- **Changed:** `supabase/migrations/20261213000100_social_content_pack_import.sql` now uses idempotent forms plus verification DO-blocks (prerequisite check for #38 studio tables, shape checks for existing import tables/functions/trigger) that raise clear errors and roll back on incompatible objects. Additive only; no destructive statements; existing rows untouched.
+- **Added:** `tests/publishing-import-migration-idempotency.pg.test.ts` (19 tests, skipped unless `FOLLOPS_TEST_PG_URL`), 7 mutation proofs. Importer concurrency suite 13/13 unchanged.
+
+## 2026-12-13 — WP-SOCIAL-02: draft-only content-pack importer (branch `feat/content-pack-import`, local only, not pushed/migrated/deployed)
+
+- **What:** owner/manager can select a `dhd-content-pack/1` manifest and images, map Instagram/Facebook accounts from readiness metadata, preview twelve rows (local image, full caption text, alt, destination, proposed Jamaica time labelled "proposed — not scheduled", stale flag) and import unapproved media-less drafts. No upload, approval, schedule or provider write.
+- **Added:** `src/lib/publishing/{contentPack,importer}.ts`, `src/components/ContentPackImport.tsx`, publishing actions `import_preview|import_commit|import_status` (no new `api/*.ts`), migration `20261213000100_social_content_pack_import.sql` (2 tables, 2 functions, approval-requires-media trigger), tests `content-pack*.test.*`, `publishing-import-sql.test.ts`. Plan: `docs/work-packets/planning/WP-SOCIAL-02-DRAFT-IMPORTER.md`.
+- **Changed:** `store.ts` rpc error mapping (+2), `server.ts` (+3 actions), `client.ts` (append), `ContentStudio.tsx` (Import pack tab, approve hidden for media-less imported drafts).
+- **Not built:** brand/campaign import (must propose explicit create/link choices; deferred) and upload/attach (WP-SOCIAL-02b, design only). PGlite serialises its single connection, so real-concurrency behaviour of the advisory lock is unproven until tested on a hosted/native Postgres before the migration is applied.
+- **Concurrency proof:** `tests/publishing-import-concurrency.pg.test.ts` (skipped unless `FOLLOPS_TEST_PG_URL` is set) ran the real migrations on native PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu with 8/16 separate-connection barrier-released callers: 12 posts/12 map rows, no errors; same-request replay 1 run; CAS and manual-edit races safe; removing the pack lock and ON CONFLICT cleanup demonstrably fails. Commands in the WP doc.
+- **Review follow-ups (security should-fix):** invalid `proposedAt` now blocks one item instead of aborting the transaction; object URLs are revoked on unmount.
+- **Gates:** hosted migration, media upload (WP-SOCIAL-02b), live publication remain owner-gated and unperformed; write gate unchanged. GitNexus unavailable; callers mapped by grep.
+
 ## 2026-12-10 — Re-link phone for a connected-but-silent WhatsApp session (branch `feat/whatsapp-relink`)
 
 - **Evidence:** Evolution reported `open` and the CRM webhook was healthy (Supabase inserts returned 201), but no `messages.upsert` events arrived for hours (newest stored message stuck on Dec 9). Redeploying Evolution reconnected it but replayed only a few old messages, so the session was stale. The old amber button only re-registered the webhook, and Reconnect just closed because the state was `open`.
