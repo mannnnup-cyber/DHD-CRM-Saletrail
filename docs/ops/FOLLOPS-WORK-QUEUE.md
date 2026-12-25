@@ -16,7 +16,7 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | A2-impl | Repeatable migrations #38/#40/#48 (+ stack merges) | DONE (47aec2d, 08acb3b, d5455a7; #43 34fe890, #49 d3edf8f, #55 cd21b95) |
 | A2-sec | Security review of migrations | DONE (PASS; MEDIUM fixed d5455a7) |
 | A2-sec-delta | Security re-check of d5455a7 delta only | TODO |
-| A2-qa | QA review of migrations at exact heads (agent aba0ede31e9de21f8) | RESUME |
+| A2-qa | QA review of migrations at exact heads | DONE: PASS x3 (report docs/ops/reports/A2-qa.md, feffe99). LOW: #48 clean-install catalog differs from baseline (token_hash UNIQUE constraint became same-named unique index; no ON CONFLICT ON CONSTRAINT use) - disclose in release packet; 4 surviving mutants on #48 verifier (phone/label check, prosecdef, prosrc) - optional hardening; 20261021172932 not re-runnable (untouched) |
 | A3 | Review reconciliation doc for 20261021203508 vs 20261021172932; confirm read-only queries only; owner runs them | TODO |
 | A4 | Config/schema/row-count baseline plan (no secrets), list irreversibles | TODO |
 | A5a | Create integration/2026-12d: merge all heads in release order | TODO |

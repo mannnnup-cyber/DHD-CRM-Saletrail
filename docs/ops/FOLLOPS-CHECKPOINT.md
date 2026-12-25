@@ -99,3 +99,6 @@ OWNER NEXT: (a) decide which release group to authorize first (see RC1), (b) set
 - QA review of the three migrations: NOT DONE (agent aba0ede31e9de21f8 hit usage limit; resumes after 4:20pm Bogota/Jamaica 12-25). Re-review needed at #48 d5455a7 and dependents. Security re-check of the d5455a7 delta also pending.
 - Hosted: nothing touched. Still no merge/deploy/migration/flag/credential/live-send.
 - Next: QA review (resume aba0ede31e9de21f8), then A3 read-only reconciliation doc review, A4 baseline plan, A5 integration/2026-12d rebuild, Phase B packets, MASTER-RELEASE-PLAN.
+
+## Update 2026-12-25 (later): A2 QA PASS
+- Independent QA PASS on #38 47aec2d, #40 08acb3b, #48 d5455a7 (docs/ops/reports/A2-qa.md). Full-chain catalogs identical old vs new except #48 token_hash UNIQUE constraint -> unique index (disclose). Security delta re-check of d5455a7 still TODO (A2-sec-delta). Work queue: docs/ops/FOLLOPS-WORK-QUEUE.md (follow it on "Continue").
