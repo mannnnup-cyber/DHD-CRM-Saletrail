@@ -12,7 +12,7 @@ const ALLOW: Record<string, string> = {
 };
 function calls(text: string) {
   const out: { url: string; text: string }[] = [];
-  const re = /fetch\(\s*(['"`])(\/api\/(?:contacts|crm|tasks)[^'"`]*)\1/g;
+  const re = /fetch\(\s*(['"`])(\/api\/(?:contacts|crm|tasks|whatsapp\?action=(?:getForwardStatus|sendForwardCommand|getGSMCalls))[^'"`]*)\1/g;
   for (const m of text.matchAll(re)) {
     let depth = 0, i = text.indexOf('(', m.index!);
     const start = i;
@@ -21,7 +21,7 @@ function calls(text: string) {
   }
   return out;
 }
-it('every fetch to /api/contacts, /api/crm, /api/tasks sends authHeaders() or is allowlisted', () => {
+it('every fetch to /api/contacts, /api/crm, /api/tasks and the WP-SEC-06 whatsapp actions sends authHeaders() or is allowlisted', () => {
   const seen = new Set<string>(); let total = 0;
   for (const f of files('src')) {
     for (const c of calls(readFileSync(join(root, f), 'utf8'))) {

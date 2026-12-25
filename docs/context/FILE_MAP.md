@@ -9,6 +9,8 @@ Evidence and limits: `docs/WHATSAPP-LABEL-READ-RECOVERY.md`.
 
 WP-SEC-02 (local branch, 2026-12-16): `src/lib/safe-fetch.ts` SSRF-safe HTML fetch used by `scrapeWebsite`; tests `tests/safe-fetch.test.ts`; see `docs/work-packets/planning/WP-SEC-02-SCRAPER-SSRF-GUARD.md`.
 
+WP-SEC-06 (local branch, 2026-12-21): `src/lib/device-endpoint-auth.ts` gates `sendForwardCommand`, `getForwardStatus`, `getInsights`, `getGSMCalls`; test `tests/device-endpoints-auth.test.ts`.
+
 WP-SEC-05 (local branch, 2026-12-17): `src/lib/device-auth.ts`, `src/lib/device-tokens-admin.ts`, `DeviceTokensPanel.tsx`, migration `20261217000100_device_tokens.sql`; tests `tests/device-token-auth.test.ts`, `tests/device-tokens-migration.test.ts`, `tests/device-tokens-migration.pg.test.ts` (real PG, opt-in); env `DEVICE_TOKEN_ENFORCE`; see `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
 
 WP-SEC-01 (local branch, 2026-12-16): `src/lib/api-auth.ts` gates api/contacts.ts, api/crm.ts, api/tasks.ts; tests `tests/api-auth-gating.test.ts`, `tests/spa-api-auth-headers.test.ts`; see `docs/work-packets/planning/WP-SEC-01-API-AUTH-GATING.md`.
@@ -92,6 +94,7 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
     { "file": "api/tasks.ts", "purpose": "Task CRUD: GET (list with contact+rep name joins), POST (create), PATCH (update/toggle complete)", "actions": ["GET /api/tasks", "POST /api/tasks", "PATCH /api/tasks"], "note": "Created because browser Supabase client is broken — Tasks.tsx must use this endpoint" },
     { "file": "api/contacts.ts", "purpose": "Contact identity resolution (shared helper; 409 ambiguous), list, get by id, migrate leads, parameterised search/searchOrders (no .or() interpolation). Every action requires a session (WP-SEC-01); owner/manager only for mergeContacts, migrate, enrichment", "actions": ["list", "get", "resolve", "migrate", "search", "searchOrders"] },
     { "file": "src/lib/safe-fetch.ts", "purpose": "WP-SEC-02 safeFetchHtml + WP-SEC-04 safeFetchMedia: SSRF-safe fetch (public IPs only, DNS-pinned connection, manual redirects max 3, generic errors; HTML 8s/1MB or media 20s/4.4MB; optional exact internal host:port exception); used by api/contacts.ts scrapeWebsite and src/lib/whatsapp/media-server.ts proxyMediaUrl", "dependsOn": [] },
+    { "file": "src/lib/device-endpoint-auth.ts", "purpose": "WP-SEC-06 gate for sendForwardCommand/getForwardStatus/getInsights/getGSMCalls (session roles or phone-bound device token; anonymous never for forward command or GSM calls)" },
     { "file": "src/lib/device-auth.ts", "purpose": "WP-SEC-05 per-device bearer token verification (SHA-256 lookup, timingSafeEqual, revoked/phone-bound checks), deviceAuthMode() from DEVICE_TOKEN_ENFORCE === 'true' (default off), gate for api/whatsapp.ts companion actions" },
     { "file": "src/lib/device-tokens-admin.ts", "purpose": "WP-SEC-05 owner-only deviceTokenCreate/List/Revoke, routed from api/whatsapp.ts; raw token returned once, never hashes" },
     { "file": "src/components/DeviceTokensPanel.tsx", "purpose": "WP-SEC-05 owner UI inside CompanionConnect to create, copy-once, list and revoke phone tokens" },

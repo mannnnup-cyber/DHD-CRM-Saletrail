@@ -8,6 +8,7 @@ import {isWhatsAppSettingsAction,settingsOwner,whatsappSettingsMethods,settingsF
 import {projectSetting,providerOrigin,SETTINGS_MASK} from '../src/lib/settings/projection.js';
 import { handleWhatsAppInbox } from '../src/lib/whatsapp/inbox-server.js';
 import { DEVICE_ACTIONS, gateWhatsAppDeviceAction } from '../src/lib/device-auth.js';
+import { DEVICE_ENDPOINT_ACTIONS, gateDeviceEndpoint } from '../src/lib/device-endpoint-auth.js';
 import { DEVICE_TOKEN_ADMIN_ACTIONS, handleDeviceTokenAdmin } from '../src/lib/device-tokens-admin.js';
 import { safeInstanceName, normalizePairingNumber, readConnectionState, readConnectPayload } from '../src/lib/whatsapp/reconnect-server.js';
 import { resolveContactId, findContactByPhone, phoneFromChatId } from '../src/lib/contacts/identity.js';
@@ -145,6 +146,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Gated here, before the switch, so the pinned case bodies are unchanged.
   if (typeof configurationAction === 'string' && (DEVICE_ACTIONS as readonly string[]).includes(configurationAction)) {
     if (!await gateWhatsAppDeviceAction(req, res, configurationAction)) return;
+  }
+  // WP-SEC-06: sendForwardCommand / getForwardStatus / getInsights / getGSMCalls are no longer anonymous.
+  if (typeof configurationAction === 'string' && (DEVICE_ENDPOINT_ACTIONS as readonly string[]).includes(configurationAction)) {
+    if (!await gateDeviceEndpoint(req, res, configurationAction)) return;
   }
   if(isWhatsAppSettingsAction(configurationAction)){
     if(req.method!==whatsappSettingsMethods[configurationAction])return res.status(405).json({success:false,error:"Operation is temporarily unavailable."});

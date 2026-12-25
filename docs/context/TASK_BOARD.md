@@ -1,5 +1,8 @@
 # Task Board — FollOps
 
+## WP-SEC-06 remaining anonymous endpoints - 2026-12-21
+IMPLEMENTED LOCALLY (branch `feat/device-endpoints` on PR #49 head ad277dc; no PR, not deployed; Security + QA review pending). Companion patch required before `DEVICE_TOKEN_ENFORCE=true`. Evidence: `docs/work-packets/planning/WP-SEC-06-REMAINING-ANONYMOUS-DEVICE-ENDPOINTS.md`.
+
 ## WP-RUNNOW-01 Settings Run now session auth — 2026-12-18
 IMPLEMENTED LOCALLY (branch `fix/run-now-session-auth`, on `feat/device-token`; no PR, not deployed; Security + QA review pending). Evidence: `docs/work-packets/planning/WP-RUNNOW-01.md`.
 
