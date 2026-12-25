@@ -1,6 +1,9 @@
 # WP-SEC-06: remaining anonymous companion endpoints (IMPLEMENTED-pending-review)
 
 Status: IMPLEMENTED locally on branch `feat/device-endpoints` (based on PR #49 head ad277dc). Not merged, deployed or enabled; Security + QA review pending. Companion app patched separately. Follows WP-SEC-05 (PR #48), which gates `addGSMCall`, `addWhatsAppCall`, `getDeviceCommands`, `ackCommand` and `uploadRecording` with per-device tokens.
+# WP-SEC-06: remaining anonymous companion endpoints (PLANNED, not started)
+
+Status: planning only. Follows WP-SEC-05 (PR #48), which gates `addGSMCall`, `addWhatsAppCall`, `getDeviceCommands`, `ackCommand` and `uploadRecording` with per-device tokens.
 
 ## Problem
 Four actions in `api/whatsapp.ts` are still reachable with no credentials:
@@ -21,6 +24,8 @@ Note: the web pages that call these have a logged-in user and can send `authHead
 4. `sendForwardCommand` should additionally validate the target number format and be limited to owner/manager regardless of enforcement mode (it is the one action that changes phone behaviour); log who issued it.
 5. Update the companion patch (branches `feat/device-token-auth`) to send the token on `getForwardStatus`, `getInsights` and `sendForwardCommand`. This widens the set of calls that carry the token; the original patch did not send it on them. The companion branch has since been updated to send both `phone` and the token on `getForwardStatus` (and the token on `getInsights` and `sendForwardCommand`).
 6. Tests: matrix per action (anonymous, rep, manager, device token matching phone, wrong phone, revoked token), 4+ mutation checks, no-new-api-file check (12 non-test api files held).
+5. Update the companion patch (branches `feat/device-token-auth`) to send the token on `getForwardStatus`, `getInsights` and `sendForwardCommand`. This widens the set of calls that carry the token; the current patch deliberately does not send it on them.
+6. Tests: matrix per action (anonymous, rep, manager, device token matching phone, wrong phone, revoked token), 4+ mutation checks, no-new-api-file check (12 held).
 
 ## Dependencies and ordering
 Depends on PR #44 (`api-auth.ts`) and PR #48 (`device-auth.ts`). Must ship before or together with `DEVICE_TOKEN_ENFORCE=true`, otherwise the forwarding controls stay open.

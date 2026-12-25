@@ -25,6 +25,16 @@
 - **Tests:** `tests/crm-automation-auth.test.ts` (6): Bearer, legacy header/query, missing/wrong/wrong-length/empty proof, unset-secret warning, other actions unchanged. Full suite 665/665, `tsc` clean.
 - **Owner steps:** set `CRON_SECRET` in Vercel and redeploy; confirm the 09:00 run succeeds; then change `mode: 'lenient'` to `'strict'` in `api/crm.ts` (one word) to fail closed.
 - **Not changed (known Stage 2 item):** the rest of `api/crm.ts` is unauthenticated with CORS `*` — dashboard aggregates, `getStatus` and `toggleRule` included. A broad API authentication redesign needs its own packet and security review (AGENTS.md).
+## 2026-12-15 — Release order and integration plan (`docs/RELEASE-ORDER-2026-12.md`)
+
+- Documents branch stacking, overlaps, migration ordering, new dependencies (#38) and the cron trap; backed by a local trial merge of #39+#41+#38+#40+#42 (no source conflicts; 904 passed/13 skipped; tsc and build clean). Nothing merged or deployed.
+
+## 2026-12-13 — Social media and WACRM reconciliation (docs only, branch `docs/social-media-wacrm-roadmap-2026-12-13`, PR #37)
+
+- **Added:** `docs/SOCIAL-WACRM-RECONCILIATION-2026-12-13.md` (status matrix, social gaps, independent WACRM review), `docs/context/DEVELOPMENT_ROADMAP.md` (unified roadmap, supersedes the Nov 2 roadmap that exists only on `docs/state-reconciliation-2026-11-02`), `docs/work-packets/planning/WP-SOCIAL-01-STUDIO-REFRESH.md`.
+- **Corrected:** `INTEGRATIONS.md` BrightBean status (the `/accounts/` 500 is recorded as resolved in the task board and WP-SOCIAL-INBOX).
+- **Evidence:** a discarded trial cherry-pick of Studio BB-01..07 onto master `e0c4c55` (no source conflicts, `tsc` clean, 692/701 tests; 9 failures environmental, identical on pristine master in a shallow clone).
+- **Not changed:** application code, database, hosted configuration, providers, credentials, messages. GitNexus symbol impact not applicable (documentation only); scope verified with `git diff/status`.
 
 Entries are newest first. Each entry covers a development session or sprint.
 

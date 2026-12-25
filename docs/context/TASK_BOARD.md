@@ -47,6 +47,23 @@ IMPLEMENTED / LOCALLY VALIDATED (development verification only): WP-SOCIAL-04 re
 ## Guided flows + AI reply drafts (WP-FLOW-01 / WP-AI-01) — 2026-12-20
 
 Review: libraries, authenticated draft actions and tests implemented locally on `feat/guided-ai-drafts`. Feature OFF by default; no model provider wired; migration not applied; not deployed. Owner decisions pending: model/provider and data policy, snippet content, flow wording, migration apply. Real customer content to a provider remains owner-gated.
+## Social media and CRM enhancement roadmap — 2026-12-13
+
+Assessment and planning only; no code, hosted, provider or message change. Unified plan: `docs/context/DEVELOPMENT_ROADMAP.md`. Evidence: `docs/SOCIAL-WACRM-RECONCILIATION-2026-12-13.md`. Master `e0c4c55`.
+
+| Task | Owner | Status | Notes |
+| --- | --- | --- | --- |
+| WP-SOCIAL-01 Content Studio refresh onto master | AI | Planned | NEXT. Trial applied BB-01..07 with no source conflicts, tsc clean, 692/701 tests (9 environmental). Draft PR only; no merge. Packet: `docs/work-packets/planning/WP-SOCIAL-01-STUDIO-REFRESH.md` |
+| WP-SOCIAL-02 Draft-pack importer | AI | Planned | After 01. Not implemented anywhere today |
+| WP-SOCIAL-03 Hosted staging and one live post | Owner+AI | Blocked | Owner: native Postgres connection or verified backup (blocked since Oct 20), exact asset/caption/account/time |
+| WP-OPS-01 Response-time and assignment metrics | AI | Planned | Prerequisite for the response-SLA KPI; waits for WhatsApp stability |
+| WP-SOCIAL-04 / 06 Funnel attribution; inbox-to-CRM routing | AI | Planned | 04 after SOCIAL-03, OPS-01, F4, F5; 06 after SOCIAL-03, F4 |
+| Automation endpoint auth (`api/crm.ts:649-651`) | Owner+AI | Pending | Verified 2026-12-13: open to any caller while `CRON_SECRET` is unset; ignores Vercel's Bearer header. Fix the header check before setting the secret. Same item as Step 14 above |
+| WP-WA-01 Evolution delivery/read receipts | AI | Planned | `api/whatsapp.ts:277` ignores ack events; observe payload first |
+| WP-AUTO-01, WP-FLOW-01, WP-AI-01 | AI | Planned | WACRM-derived, adapted; human-sent, no auto-send first |
+| Close PR #14 (WooCommerce, superseded by #30/#34/#36) | Owner | Pending | Confirm resumable-sync design not needed |
+| Decide fate of `docs/state-reconciliation-2026-11-02` | Owner | Pending | Its roadmap is superseded; other files exist only there |
+| `resolveContact` unescaped email filter (`api/contacts.ts:27`) | AI | Planned | Fix inside F4 reconciliation; same class as the fixed WooCommerce finding |
 
 ## WooCommerce webhook/auth repair — 2026-12-06
 
