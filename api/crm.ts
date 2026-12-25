@@ -515,6 +515,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const cronProofOk = isCronRun && verifyCron({
     headers: req.headers as Record<string, unknown>, querySecret: req.query.secret, configuredSecret: cronSecret, mode: 'lenient',
   }).ok;
+  if (cronProofOk && !cronSecret) console.warn('[automation] CRON_SECRET is not set: automation run is unauthenticated. Set CRON_SECRET in Vercel.');
   let caller: ApiCaller | null = null;
   if (!cronProofOk) {
     // WP-SEC-03: analyze is no longer open; every analyze action except getMetrics is owner/manager only.

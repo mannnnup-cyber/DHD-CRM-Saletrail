@@ -7,6 +7,7 @@ import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 const m = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
+    auth: { getUser: async () => ({ data: { user: null }, error: { message: 'invalid token' } }) },
     from: (...a: any[]) => {
       m.from(...a);
       const chain: any = {
@@ -38,6 +39,7 @@ async function load(secret?: string) {
   vi.resetModules();
   vi.stubEnv('SUPABASE_PROJECT_URL', 'https://synthetic.supabase.co');
   vi.stubEnv('SUPABASE_SECRET_KEY', 'synthetic');
+  vi.stubEnv('SUPABASE_ANON_KEY', 'synthetic-anon');
   if (secret === undefined) vi.stubEnv('CRON_SECRET', ''); else vi.stubEnv('CRON_SECRET', secret);
   handler = (await import('../api/crm')).default;
 }
@@ -63,7 +65,8 @@ it('rejects a missing, wrong, or wrong-length proof before touching the database
   for (const headers of [{}, { authorization: 'Bearer wrong' }, { authorization: `Bearer ${SECRET}x` }, { authorization: SECRET }, { 'x-cron-secret': 'x' }]) {
     const r = await run(headers as any);
     expect(r.code).toBe(401);
-    expect(r.payload).toEqual({ error: 'Unauthorized' });
+    // Integration: a failed cron proof falls through to the session gate (#49), which answers 401 'Authentication required'.
+    expect(r.payload).toMatchObject({ success: false });
   }
   expect(m.from).not.toHaveBeenCalled();
 });
@@ -83,9 +86,9 @@ it('lenient mode: with no CRON_SECRET the run proceeds but logs an explicit warn
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('CRON_SECRET is not set'));
 });
 
-it('other automation actions are unaffected by cron proof (their auth is a separate Stage 2 item)', async () => {
+it('other automation actions are not unlocked by cron proof: unauthenticated callers get 401 from the session gate (#44)', async () => {
   await load(SECRET);
   const res: any = { code: 200, headers: {}, setHeader() { return this; }, status(c: number) { this.code = c; return this; }, json(p: any) { this.payload = p; return this; }, end() { return this; } };
   await handler({ method: 'GET', query: { target: 'automation', action: 'nope' }, headers: {} }, res);
-  expect(res.code).toBe(404);
+  expect(res.code).toBe(401);
 });
