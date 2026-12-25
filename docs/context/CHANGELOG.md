@@ -68,6 +68,13 @@ Entries are newest first. Each entry covers a development session or sprint.
 
 ---
 
+## 2026-12-17 — WP-SEC-03 gate crm?target=analyze (branch `fix/analyze-auth`, based on `fix/api-auth-gating`, local, not deployed)
+
+- **Security:** removed the open-analyze exemption in `api/crm.ts`. `analyzeCall`, `batchAnalyze` (and unknown analyze actions) require owner/manager; `getMetrics` requires a session and is scoped (non-managers only their own `call_insights` rows, foreign `user_id` -> 403; owner/manager may pass `user_id`/`org_id` or read org-wide). Proof of no anonymous caller: neither Android repo nor the SPA references it. `api/recordings.ts` and the companion device-token design remain open.
+- **Tests:** `tests/api-auth-gating.test.ts` updated (1065 total passing). Details: `docs/work-packets/planning/WP-SEC-03-ANALYZE-AUTH.md`.
+
+---
+
 ## 2026-12-14 — F4 contact reconciliation (branch `feat/f4-contact-reconciliation`, local, not deployed)
 
 - **Security:** `api/contacts.ts` `resolve`, `search` and `searchOrders`, plus the duplicated resolvers in `api/whatsapp.ts` and `api/email.ts` and the fuzzy last-9 `.or()` in `addWhatsAppCall`, interpolated user input into PostgREST `.or()` filters (same class as the WooCommerce finding). All now use parameterised `.ilike/.eq` queries with exact in-code verification (`src/lib/contacts/identity.ts`). Reviewed-safe interpolation left in place: WhatsApp search (quoted/escaped), inbox cursor (uuid/timestamp validated).
