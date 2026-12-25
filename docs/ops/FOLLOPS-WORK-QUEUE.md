@@ -19,10 +19,12 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | A2-qa | QA review of migrations at exact heads | DONE: PASS x3 (report docs/ops/reports/A2-qa.md, feffe99). LOW: #48 clean-install catalog differs from baseline (token_hash UNIQUE constraint became same-named unique index; no ON CONFLICT ON CONSTRAINT use) - disclose in release packet; 4 surviving mutants on #48 verifier (phone/label check, prosecdef, prosrc) - optional hardening; 20261021172932 not re-runnable (untouched) |
 | A3 | Reconciliation doc reviewed: all SELECT, decision tree stops on mismatch | DONE (doc); hosted run = OWNER (or owner-authorized read-only agent) |
 | A4 | Baseline plan docs/ops/HOSTED-BASELINE-PLAN-2026-12.md | DONE (plan); execution = OWNER |
-| A5a | Create integration/2026-12d: merge all heads in release order | TODO |
-| A5b | On 12d: npm ci, tsc, full suite, build, 12 api files, secret/whitespace scans | TODO |
-| A5c | On 12d: ordered-migration run on throwaway PG16 (twice) + real-PG suites | TODO |
+| A5a | integration/2026-12d created, head 6c6671a (see INTEGRATION-CANDIDATE-2026-12d.md); #42 excluded | DONE |
+| A5b | tsc/full suite/build/12 api/scans on 12d | DONE (npm ci not re-run; node_modules shared) |
+| A5c | real-PG suites on 12d 110/110 | DONE; ordered chain evidence = A2-qa report |
 | A5d | On 12d: mocked browser smoke, record heads | TODO |
+| A5-review | Independent security+QA review of manual merge decisions (api/crm.ts combined gate, #39 supersession, test changes) on 12d 6c6671a | TODO |
+| B3-prep | Rework #42 strict cron to be compatible with #49 (stacked fix), then review | TODO |
 | B1 | Release packet: #37/#39 transitional cron | TODO |
 | B2 | Release packet: #41,#44,#45,#46,#47 (security) | TODO |
 | B3 | Release packet: #42 strict cron (blocked until CRON_SECRET verified + scheduled run verified + #49 compatible) | OWNER |

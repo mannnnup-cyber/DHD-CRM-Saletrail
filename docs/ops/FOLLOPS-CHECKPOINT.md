@@ -105,3 +105,6 @@ OWNER NEXT: (a) decide which release group to authorize first (see RC1), (b) set
 
 ## Update 2026-12-25 (evening): A2-sec-delta PASS, A3 doc reviewed, A4 plan written
 - A2-sec-delta PASS (428bf14). A3: reconciliation doc reviewed (read-only). A4: docs/ops/HOSTED-BASELINE-PLAN-2026-12.md. Next per queue: A5a-d integration/2026-12d rebuild.
+
+## Update 2026-12-25 (night): A5 integration candidate rebuilt
+- integration/2026-12d head 6c6671a pushed (dev only). 1589 tests + 110 real-PG pass; tsc/build/12 api OK. #42 excluded (conflicts with #49; B3-prep). Combined crm.ts gate needs independent review (A5-review). Browser smoke A5d pending. Details: docs/ops/INTEGRATION-CANDIDATE-2026-12d.md.
