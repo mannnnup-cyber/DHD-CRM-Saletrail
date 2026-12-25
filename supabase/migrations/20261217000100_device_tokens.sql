@@ -88,6 +88,26 @@ BEGIN
   END IF;
 END $$;
 
+-- Foreign-object safety: refuse to adopt a table that carries RLS policies (a policy on a credential-hash table could
+-- leak hashes if privileges are ever granted), and refuse to overwrite a same-named function or trigger that is not ours.
+DO $$
+DECLARE rel oid := to_regclass('public.device_tokens');
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = rel) THEN
+    RAISE EXCEPTION 'device_tokens incompatible: unexpected RLS policy exists on the table (policies are not allowed)';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+              WHERE n.nspname = 'public' AND p.proname = 'device_tokens_guard'
+                AND (p.prosrc NOT LIKE '%device_tokens_immutable%' OR p.prosecdef
+                     OR p.proconfig IS DISTINCT FROM ARRAY['search_path=""'])) THEN
+    RAISE EXCEPTION 'device_tokens incompatible: a different public.device_tokens_guard() function already exists';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = rel AND t.tgname = 'device_tokens_guard' AND NOT t.tgisinternal
+              AND t.tgfoid IS DISTINCT FROM to_regproc('public.device_tokens_guard')) THEN
+    RAISE EXCEPTION 'device_tokens incompatible: trigger device_tokens_guard exists but calls a different function';
+  END IF;
+END $$;
+
 -- Revocation is one-way and the credential can never be swapped on an existing row.
 CREATE OR REPLACE FUNCTION public.device_tokens_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
