@@ -19,3 +19,6 @@ NOT included: **#42 strict cron** (e4a2cd1). It conflicts with #49's cron-or-ses
 - `git diff --check` flags trailing whitespace/blank EOF only in docs/content files that come from #37 (docs/FollOps-WACRM-Assessment..., content/dhd-social-pilot-2026-10/*); no code files.
 - Ordered migration chain on a fresh DB: evidence in docs/ops/reports/A2-qa.md (QA ran 018, 021, 213, 217, 218, 219, 220); not re-run here.
 - Mocked browser smoke on this head: NOT yet run (queue A5d).
+
+## Update 2026-12-26
+Head is now `10d17feabe0005e4211aad2d3447459e1d7c1048` (adds one test: a valid cron proof unlocks only automation run; verified two gate-widening mutants fail). Independent reviews: security PASS (reports/A5-sec.md), QA PASS (reports/A5-qa.md; its MEDIUM test gap closed). Totals at 10d17fe: 1590 passed + 110 real-PG skipped here (110 passed on PG16 at 6c6671a; only a test file changed since). Browser smoke still pending.

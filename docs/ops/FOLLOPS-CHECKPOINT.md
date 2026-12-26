@@ -111,3 +111,6 @@ OWNER NEXT: (a) decide which release group to authorize first (see RC1), (b) set
 
 ## Update 2026-12-25 late: stopped at usage limit
 - A5-review agents (security af103ae102265b78f, QA a3bef42996c174b98) were cut off before reporting; resume via SendMessage after 9:30pm Bogota reset. Then A5d browser smoke, B3-prep, release packets per work queue.
+
+## Update 2026-12-26: A5 reviews PASS
+- integration/2026-12d head 10d17fe; security+QA PASS on combined crm gate; test gap fixed. Next: A5d mocked browser smoke, B3-prep (#42 vs #49), release packets (queue).
