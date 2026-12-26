@@ -512,9 +512,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const isOpenAnalyze = req.query.target === 'analyze';
   // WP-RUNNOW-01: the automation run accepts EITHER the cron proof (CRON_SECRET via verifyCron, used by the scheduler)
   // OR a verified owner/manager session (Settings "Run now", no secret in the browser). Neither -> 401/403 from the gate.
+  // WP-SEC-07: the cron proof is STRICT: with CRON_SECRET unset the proof never passes (no lenient open path); the session path still works.
   const cronSecret = process.env.CRON_SECRET || '';
   const cronProofOk = isCronRun && verifyCron({
-    headers: req.headers as Record<string, unknown>, querySecret: req.query.secret, configuredSecret: cronSecret, mode: 'lenient',
+    headers: req.headers as Record<string, unknown>, querySecret: req.query.secret, configuredSecret: cronSecret, mode: 'strict',
   }).ok;
   let caller: ApiCaller | null = null;
   if (!isOpenAnalyze && !cronProofOk) {

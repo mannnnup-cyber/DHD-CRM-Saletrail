@@ -1,5 +1,8 @@
 # Task Board — FollOps
 
+## WP-SEC-07 strict cron after Run now — 2026-12-26
+IMPLEMENTED LOCALLY (branch `fix/cron-strict-after-runnow` on `fix/run-now-session-auth`; no PR yet). Owner-gated: set `CRON_SECRET` in Vercel production and verify a scheduled run BEFORE merge. Supersedes PR #42. See `docs/work-packets/planning/WP-SEC-07-CRON-STRICT-AFTER-RUNNOW.md`.
+
 ## WP-RUNNOW-01 Settings Run now session auth — 2026-12-18
 IMPLEMENTED LOCALLY (branch `fix/run-now-session-auth`, on `feat/device-token`; no PR, not deployed; Security + QA review pending). Evidence: `docs/work-packets/planning/WP-RUNNOW-01.md`.
 
