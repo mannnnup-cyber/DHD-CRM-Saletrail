@@ -24,10 +24,11 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | A5c | real-PG suites on 12d 110/110 | DONE; ordered chain evidence = A2-qa report |
 | A5d | Mocked browser smoke on 12d 10d17fe | DONE: functional PASS (BROWSER-SMOKE-integration-2026-12d.md 26711bb); mocked, not live acceptance |
 | A5-review | Independent security+QA review of 12d manual merges | DONE: security PASS (A5-sec.md 2c532dd), QA PASS with MEDIUM test gap (A5-qa.md ba61439) FIXED in 10d17fe (new test; both mutants now caught). Advisory: lenient cron when CRON_SECRET unset is dev-only transitional |
-| B3-prep | Rework #42 strict cron to be compatible with #49 (stacked fix), then review | TODO |
+| B3-prep | Strict cron rebuilt on #49: draft PR #56 branch fix/cron-strict-after-runnow head ca48f18 (supersedes #42; report reports/B3-prep.md) | DONE (impl); review B3-rev TODO |
+| B3-rev | Security+QA review of #56 ca48f18 | TODO |
 | B1 | Release packet: #37/#39 transitional cron | TODO |
 | B2 | Release packet: #41,#44,#45,#46,#47 (security) | TODO |
-| B3 | Release packet: #42 strict cron (blocked until CRON_SECRET verified + scheduled run verified + #49 compatible) | OWNER |
+| B3 | Release packet: #56 strict cron (replaces #42) (blocked until CRON_SECRET verified + scheduled run verified + #49 compatible) | OWNER |
 | C1 | Companion build requirements, phone acceptance checklist, device inventory template | TODO |
 | D1 | Response-time inputs list for owner (hours, holidays, timezone, out-of-hours, first meaningful response); packet #50/#51/#53 | TODO |
 | E1 | Social packet #38/#40/#43; reconcile vs DHD-Social-Media-Master-Plan | TODO |
