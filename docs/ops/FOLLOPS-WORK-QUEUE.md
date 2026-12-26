@@ -26,8 +26,8 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | A5-review | Independent security+QA review of 12d manual merges | DONE: security PASS (A5-sec.md 2c532dd), QA PASS with MEDIUM test gap (A5-qa.md ba61439) FIXED in 10d17fe (new test; both mutants now caught). Advisory: lenient cron when CRON_SECRET unset is dev-only transitional |
 | B3-prep | Strict cron rebuilt on #49: draft PR #56 branch fix/cron-strict-after-runnow head ca48f18 (supersedes #42; report reports/B3-prep.md) | DONE (impl); review B3-rev TODO |
 | B3-rev | Security+QA review of #56 | DONE: security PASS (B3-sec.md), QA PASS (B3-qa.md); MEDIUM test gap + duplicate FILE_MAP line fixed in c265d26 (1241 tests). #56 head now c265d26. Note: #56 base lacks #46; when #56 joins integration/2026-12d the hand-merged gate needs only mode 'strict' (+ matching test updates) |
-| B1 | Release packet: #37/#39 transitional cron | TODO |
-| B2 | Release packet: #41,#44,#45,#46,#47 (security) | TODO |
+| B1 | Release packet: #37/#39 transitional cron | DONE (release-packets/PACKET-B1-transitional-cron.md) |
+| B2 | Release packet: #41,#44,#45,#46,#47,#48,#49,#55 (security core) | DONE (release-packets/PACKET-B2-security-core.md) |
 | B3 | Release packet: #56 strict cron (replaces #42) (blocked until CRON_SECRET verified + scheduled run verified + #49 compatible) | OWNER |
 | C1 | Companion build requirements, phone acceptance checklist, device inventory template | TODO |
 | D1 | Response-time inputs list for owner (hours, holidays, timezone, out-of-hours, first meaningful response); packet #50/#51/#53 | TODO |
