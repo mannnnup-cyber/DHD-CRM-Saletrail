@@ -118,3 +118,14 @@ describe('source guards', () => {
     expect(src).toContain('authenticateRequest(req, res, managerOnly');
   });
 });
+
+// QA/security B3: a VALID proof with action=run on a NON-automation target must not bypass the session gate.
+describe('proof scope: target must be automation', () => {
+  it('valid proof + action=run on other targets and no session => 401', async () => {
+    // analyze is gated separately by #46 (still open on this #49 base), so it is not listed here.
+    for (const target of ['team', 'ops', 'leads', 'contacts']) {
+      expect(await call({ target, action: 'run' }, { authorization: `Bearer ${SECRET}` }), target).toBe(401);
+      expect(await call({ target, action: 'run', secret: SECRET }), target).toBe(401);
+    }
+  });
+});
