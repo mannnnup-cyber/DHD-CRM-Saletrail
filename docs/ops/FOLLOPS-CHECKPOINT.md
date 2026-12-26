@@ -114,3 +114,6 @@ OWNER NEXT: (a) decide which release group to authorize first (see RC1), (b) set
 
 ## Update 2026-12-26: A5 reviews PASS
 - integration/2026-12d head 10d17fe; security+QA PASS on combined crm gate; test gap fixed. Next: A5d mocked browser smoke, B3-prep (#42 vs #49), release packets (queue).
+
+## Update 2026-12-26: B3 strict cron rebuilt and reviewed
+- Draft PR #56 (fix/cron-strict-after-runnow, head c265d26, base #49 d3edf8f) supersedes #42; security PASS + QA PASS; owner pre-conditions unchanged (CRON_SECRET in Vercel prod, scheduled run verified, explicit merge authorization; merge may auto-deploy). A5d mocked smoke PASS on integration/2026-12d 10d17fe. Next: release packets B1/B2, C1, D1, E1, F1, G1, M1/M2 per queue.
