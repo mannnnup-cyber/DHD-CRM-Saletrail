@@ -108,3 +108,6 @@ OWNER NEXT: (a) decide which release group to authorize first (see RC1), (b) set
 
 ## Update 2026-12-25 (night): A5 integration candidate rebuilt
 - integration/2026-12d head 6c6671a pushed (dev only). 1589 tests + 110 real-PG pass; tsc/build/12 api OK. #42 excluded (conflicts with #49; B3-prep). Combined crm.ts gate needs independent review (A5-review). Browser smoke A5d pending. Details: docs/ops/INTEGRATION-CANDIDATE-2026-12d.md.
+
+## Update 2026-12-25 late: stopped at usage limit
+- A5-review agents (security af103ae102265b78f, QA a3bef42996c174b98) were cut off before reporting; resume via SendMessage after 9:30pm Bogota reset. Then A5d browser smoke, B3-prep, release packets per work queue.

@@ -23,7 +23,7 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | A5b | tsc/full suite/build/12 api/scans on 12d | DONE (npm ci not re-run; node_modules shared) |
 | A5c | real-PG suites on 12d 110/110 | DONE; ordered chain evidence = A2-qa report |
 | A5d | On 12d: mocked browser smoke, record heads | TODO |
-| A5-review | Independent security+QA review of manual merge decisions (api/crm.ts combined gate, #39 supersession, test changes) on 12d 6c6671a | TODO |
+| A5-review | Independent security+QA review of 12d 6c6671a manual merges | RESUME security agent af103ae102265b78f (-> reports/A5-sec.md), QA agent a3bef42996c174b98 (-> reports/A5-qa.md); both cut off by limit before writing reports (resets 9:30pm Bogota) |
 | B3-prep | Rework #42 strict cron to be compatible with #49 (stacked fix), then review | TODO |
 | B1 | Release packet: #37/#39 transitional cron | TODO |
 | B2 | Release packet: #41,#44,#45,#46,#47 (security) | TODO |
