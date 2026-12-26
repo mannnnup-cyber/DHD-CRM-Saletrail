@@ -22,7 +22,7 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | A5a | integration/2026-12d created, head 6c6671a (see INTEGRATION-CANDIDATE-2026-12d.md); #42 excluded | DONE |
 | A5b | tsc/full suite/build/12 api/scans on 12d | DONE (npm ci not re-run; node_modules shared) |
 | A5c | real-PG suites on 12d 110/110 | DONE; ordered chain evidence = A2-qa report |
-| A5d | On 12d (now 10d17fe): mocked browser smoke, record heads | TODO |
+| A5d | Mocked browser smoke on 12d 10d17fe | DONE: functional PASS (BROWSER-SMOKE-integration-2026-12d.md 26711bb); mocked, not live acceptance |
 | A5-review | Independent security+QA review of 12d manual merges | DONE: security PASS (A5-sec.md 2c532dd), QA PASS with MEDIUM test gap (A5-qa.md ba61439) FIXED in 10d17fe (new test; both mutants now caught). Advisory: lenient cron when CRON_SECRET unset is dev-only transitional |
 | B3-prep | Rework #42 strict cron to be compatible with #49 (stacked fix), then review | TODO |
 | B1 | Release packet: #37/#39 transitional cron | TODO |
