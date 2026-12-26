@@ -117,3 +117,9 @@ OWNER NEXT: (a) decide which release group to authorize first (see RC1), (b) set
 
 ## Update 2026-12-26: B3 strict cron rebuilt and reviewed
 - Draft PR #56 (fix/cron-strict-after-runnow, head c265d26, base #49 d3edf8f) supersedes #42; security PASS + QA PASS; owner pre-conditions unchanged (CRON_SECRET in Vercel prod, scheduled run verified, explicit merge authorization; merge may auto-deploy). A5d mocked smoke PASS on integration/2026-12d 10d17fe. Next: release packets B1/B2, C1, D1, E1, F1, G1, M1/M2 per queue.
+
+## Update 2026-12-26 (morning): packets B1, B2, C1, D1 written
+- Release packets: release-packets/PACKET-B1-transitional-cron.md, PACKET-B2-security-core.md, PACKET-D-operations.md; COMPANION-ROLLOUT-2026-12.md (C1); RESPONSE-TIME-OWNER-INPUTS.md (10 owner questions). All decisions NOT YET AUTHORIZED. Master still e0c4c55; no PR #37-#56 merged (verified via GitHub).
+- OWNER ATTENTION: the companion repo commits a signing keystore file (dhdcrm-release.jks) and companion CI signs+publishes on push to master: never merge patched companion branches without authorization; owner should plan key rotation and removal (agents did not touch it). Only the owner (not managers) can create/revoke device tokens (Call Logs > Companion connect > Phone access tokens).
+- Gaps found in response-time code (owner decisions): no holidays, one hours pair for all days, fixed UTC offset, auto-replies count as response, no attribution window, partial refunds not stored.
+- Open: B2-rev (fresh independent review at #49 d3edf8f/#55 cd21b95), E1, F1, G1, M1, M2.
