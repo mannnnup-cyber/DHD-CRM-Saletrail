@@ -2,6 +2,11 @@
 
 Entries are newest first. Each entry covers a development session or sprint.
 
+## 2026-12-26 — WP-SEC-07 strict cron proof on top of Run now (branch `fix/cron-strict-after-runnow`, stacked on `fix/run-now-session-auth`, local, DO NOT MERGE until owner steps below)
+
+- **Security:** the cron proof in the `automation&run` gate of `api/crm.ts` is now `verifyCron` mode `'strict'` (supersedes PR #42 on top of #49). With `CRON_SECRET` unset the proof never passes and the lenient open path is gone; the owner/manager session path is unchanged, so Settings "Run now" keeps working. The proof still unlocks only `automation&run`. Tests: `tests/cron-strict-after-runnow.test.ts`. WP: `docs/work-packets/planning/WP-SEC-07-CRON-STRICT-AFTER-RUNNOW.md`.
+- **Owner steps BEFORE merge/deploy:** set `CRON_SECRET` (long random, not shared in chat) in Vercel production, redeploy, and confirm a scheduled run returns 200 (Vercel cron sends `Authorization: Bearer <CRON_SECRET>`). Otherwise the daily scheduled run is rejected with 401 by design.
+
 ## 2026-12-18 — WP-RUNNOW-01 Settings "Run now" session auth (branch `fix/run-now-session-auth`, stacked on `feat/device-token`, local)
 
 - **Security/Fix:** `crm?target=automation&action=run` now accepts a valid cron proof (`verifyCron`: Bearer, `X-Cron-Secret`, `?secret=`) OR a verified owner/manager session via `authenticateRequest`; other roles get 403, anonymous 401. Settings "Run now" sends `authHeaders()`, no secret in the browser. `opportunities&action=dismiss` stores `dismissed_by` from the session user, ignoring any `dismissedBy` in the body. No new api file. When `CRON_SECRET` is unset the legacy lenient behaviour is unchanged. Tests: `tests/run-now-session-auth.test.ts`. WP: `docs/work-packets/planning/WP-RUNNOW-01.md`.
