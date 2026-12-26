@@ -92,3 +92,22 @@ it('other automation actions are not unlocked by cron proof: unauthenticated cal
   await handler({ method: 'GET', query: { target: 'automation', action: 'nope' }, headers: {} }, res);
   expect(res.code).toBe(401);
 });
+
+// QA A5: a VALID cron proof must unlock ONLY automation&action=run. With the proof but no session, every other
+// crm target/action (including other automation actions and analyze) is still rejected by the session gate.
+it('a valid cron proof does not unlock any other crm action or target', async () => {
+  await load(SECRET);
+  const cases: Array<Record<string, string>> = [
+    { target: 'automation', action: 'getStatus' }, { target: 'automation', action: 'toggleRule' },
+    { target: 'analyze', action: 'analyzeCall' }, { target: 'analyze', action: 'batchAnalyze' }, { target: 'analyze', action: 'getMetrics' },
+    { target: 'ops', action: 'responseTimes' }, { target: 'team', action: 'stats' }, { target: 'leads', action: 'list' },
+  ];
+  for (const query of cases) {
+    for (const headers of [{ authorization: `Bearer ${SECRET}` }, { 'x-cron-secret': SECRET }]) {
+      const res: any = { code: 200, headers: {}, setHeader() { return this; }, status(c: number) { this.code = c; return this; }, json(p: any) { this.payload = p; return this; }, end() { return this; } };
+      await handler({ method: 'GET', query: { ...query, secret: SECRET }, headers, body: {} }, res);
+      expect(res.code, JSON.stringify(query)).toBe(401);
+    }
+  }
+  expect(m.from).not.toHaveBeenCalled();
+});
