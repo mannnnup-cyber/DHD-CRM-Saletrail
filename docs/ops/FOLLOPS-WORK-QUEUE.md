@@ -32,7 +32,7 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | B2-rev | Fresh independent security+QA review of B2 stack at merged-up heads #49 d3edf8f and #55 cd21b95 (merge-ups were docs/migration merges; not separately reviewed) | TODO |
 | C1 | Companion build requirements, phone acceptance checklist, device inventory template | DONE (docs/ops/COMPANION-ROLLOUT-2026-12.md); real-device tests and builds remain OWNER, never compiled |
 | D1 | Response-time inputs list for owner (hours, holidays, timezone, out-of-hours, first meaningful response); packet #50/#51/#53 | DONE (release-packets/PACKET-D-operations.md; RESPONSE-TIME-OWNER-INPUTS.md) |
-| E1 | Social packet #38/#40/#43; reconcile vs DHD-Social-Media-Master-Plan | TODO |
+| E1 | Social packet #38/#40/#43; reconcile vs DHD-Social-Media-Master-Plan | DONE (release-packets/PACKET-E-social.md) |
 | F1 | Automation/AI packet #52/#54; AI provider recommendation; retention from replay window | TODO |
 | G1 | Acceptance matrix + staff SOPs | TODO |
 | M1 | docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md + release ledger | TODO |
