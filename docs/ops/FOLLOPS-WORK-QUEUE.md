@@ -29,11 +29,11 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | B1 | Release packet: #37/#39 transitional cron | DONE (release-packets/PACKET-B1-transitional-cron.md) |
 | B2 | Release packet: #41,#44,#45,#46,#47,#48,#49,#55 (security core) | DONE (release-packets/PACKET-B2-security-core.md) |
 | B3 | Release packet: #56 strict cron (replaces #42) (blocked until CRON_SECRET verified + scheduled run verified + #49 compatible) | OWNER |
-| B2-rev | Fresh independent security+QA review of B2 stack at merged-up heads #49 d3edf8f and #55 cd21b95 (merge-ups were docs/migration merges; not separately reviewed) | TODO |
+| B2-rev | Fresh independent security+QA review of B2 stack at merged-up heads #49 d3edf8f and #55 cd21b95 (merge-ups were docs/migration merges; not separately reviewed) | security DONE: PASS (reports/B2-sec.md 272cee3; LOW: crm analyze anonymous at #55 tip because #46 is not an ancestor of #55 - merge #46 before/with #47; state in packet; integration 12d already combines); QA RESUME agent a74c1acc827b0361d -> reports/B2-qa.md |
 | C1 | Companion build requirements, phone acceptance checklist, device inventory template | DONE (docs/ops/COMPANION-ROLLOUT-2026-12.md); real-device tests and builds remain OWNER, never compiled |
 | D1 | Response-time inputs list for owner (hours, holidays, timezone, out-of-hours, first meaningful response); packet #50/#51/#53 | DONE (release-packets/PACKET-D-operations.md; RESPONSE-TIME-OWNER-INPUTS.md) |
 | E1 | Social packet #38/#40/#43; reconcile vs DHD-Social-Media-Master-Plan | DONE (release-packets/PACKET-E-social.md) |
-| F1 | Automation/AI packet #52/#54; AI provider recommendation; retention from replay window | TODO |
+| F1 | Automation/AI packet #52/#54; AI provider recommendation; retention from replay window | PACKET-F-automation-ai.md DONE (complete, 12 sections, found uncommitted and committed by orchestrator; not independently re-read); RESUME agent a3a449203d319ebc9 only for docs/ops/AI-PROVIDER-RECOMMENDATION.md (not yet written) incl. identifier-retention recommendation from replay window |
 | G1 | Acceptance matrix + staff SOPs | TODO |
 | M1 | docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md + release ledger | TODO |
 | M2 | Sync TASK_BOARD / ROADMAP / CHANGELOG / FILE_MAP / owner decision register | TODO |

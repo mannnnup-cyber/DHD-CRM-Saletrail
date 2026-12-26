@@ -123,3 +123,7 @@ OWNER NEXT: (a) decide which release group to authorize first (see RC1), (b) set
 - OWNER ATTENTION: the companion repo commits a signing keystore file (dhdcrm-release.jks) and companion CI signs+publishes on push to master: never merge patched companion branches without authorization; owner should plan key rotation and removal (agents did not touch it). Only the owner (not managers) can create/revoke device tokens (Call Logs > Companion connect > Phone access tokens).
 - Gaps found in response-time code (owner decisions): no holidays, one hours pair for all days, fixed UTC offset, auto-replies count as response, no attribution window, partial refunds not stored.
 - Open: B2-rev (fresh independent review at #49 d3edf8f/#55 cd21b95), E1, F1, G1, M1, M2.
+
+## Update 2026-12-26 (midday): B2 security PASS, E1 done; limit hit
+- B2-sec PASS at #49 d3edf8f / #55 cd21b95 (272cee3). Merge-order note: #46 must merge before or with #47 or crm analyze stays anonymous. E1 PACKET-E-social.md (dc2ccfe): GO conditional code-only with flags unset; NO-GO for hosted migrations until reconciliation and baseline. Gaps: no fresh security review of #43 at 34fe890 (12d covers combined run).
+- Cut off by limit (resets 5:30pm Bogota): B2 QA agent a74c1acc827b0361d, F1 agent a3a449203d319ebc9. Resume both first on next Continue; then G1, M1, M2, security review of #43.
