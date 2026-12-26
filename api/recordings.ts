@@ -366,14 +366,18 @@ async function handleGetTranscript(
       if (!owned || owned.length === 0) return res.status(404).json({ success: false, error: 'Not found' });
     }
 
+    // call_id is not known to be unique in call_transcripts: take the latest row deterministically so
+    // duplicates can neither error nor pick an arbitrary row. Ownership was already resolved above.
     const { data: transcript, error } = await supabase
       .from('call_transcripts')
       .select('*')
       .eq('call_id', call_id)
-      .single();
+      .order('generated_at', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-    if (error && error.code !== 'PGRST116') {
-      // PGRST116 = not found
+    if (error) {
       return res.status(500).json({ success: false, error: "Operation is temporarily unavailable." });
     }
 

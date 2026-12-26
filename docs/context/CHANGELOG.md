@@ -10,9 +10,13 @@ Entries are newest first. Each entry covers a development session or sprint.
 ## 2026-12-18 — WP-RUNNOW-01 Settings "Run now" session auth (branch `fix/run-now-session-auth`, stacked on `feat/device-token`, local)
 
 - **Security/Fix:** `crm?target=automation&action=run` now accepts a valid cron proof (`verifyCron`: Bearer, `X-Cron-Secret`, `?secret=`) OR a verified owner/manager session via `authenticateRequest`; other roles get 403, anonymous 401. Settings "Run now" sends `authHeaders()`, no secret in the browser. `opportunities&action=dismiss` stores `dismissed_by` from the session user, ignoring any `dismissedBy` in the body. No new api file. When `CRON_SECRET` is unset the legacy lenient behaviour is unchanged. Tests: `tests/run-now-session-auth.test.ts`. WP: `docs/work-packets/planning/WP-RUNNOW-01.md`.
+## 2026-12-25 — WP-SEC-05: device_tokens migration hardening after security review (PR #48)
+
+- **What:** the migration now refuses (rolls back, no change) a pre-existing `device_tokens` table that carries any RLS policy, a same-named `device_tokens_guard()` function that is not ours, or a same-named trigger bound to a different function. Tests: 3 new incompatible-object cases (25 total on real PG16). Remaining LOW note: check-constraint verification is substring-based.
 
 ## 2026-12-17 — WP-SEC-05 per-device tokens (branch `feat/device-token`, local, server side, not deployed)
 
+- **Security (WP-SEC-05 migration):** `20261217000100_device_tokens.sql` made safely repeatable and additive (IF NOT EXISTS table/index, CREATE OR REPLACE guard, trigger recreated, idempotent RLS/grants) with a verification block that aborts with a clear error on an incompatible existing `device_tokens` table. Still not applied to hosted. New real-PostgreSQL test `tests/device-tokens-migration.pg.test.ts` (opt-in via `FOLLOPS_TEST_PG_URL`).
 - **Security:** companion endpoints (`addGSMCall`, `addWhatsAppCall`, `getDeviceCommands`, `ackCommand`, recordings `uploadRecording`) accept per-device bearer tokens (`device_tokens`, hashed, optional phone binding). Enforcement is off by default (`DEVICE_TOKEN_ENFORCE=true` to enable); tokenless calls are counted in logs; bad/revoked tokens are always 401. `api/recordings.ts` list/transcript need a session, transcribe needs owner/manager. Owner-only create/list/revoke actions plus a small panel in Companion connect. Migration not applied. `getTranscript` is limited to the caller's own recordings for non-managers; `devicePhone` is required when creating a token. Details and rollout: `docs/work-packets/planning/WP-SEC-05-DEVICE-TOKENS.md`.
 
 ## 2026-12-17 — WP-SEC-04 WhatsApp mediaProxy SSRF (branch `fix/media-proxy-ssrf`, local, not deployed)
