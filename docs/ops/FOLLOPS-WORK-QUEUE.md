@@ -1,0 +1,42 @@
+# FollOps work queue (resumable)
+
+Purpose: survive usage-limit cutoffs and context resets. On "Continue": read this file, take the first `TODO`/`RESUME` item, do only that item, update status, push, repeat. Production authorization boundaries are unchanged (no merge to master, deploy, hosted migration, credential/config change, feature flag, live send/publish, real forwarding test, external AI data, ad spend).
+
+## Rules for every item
+1. One item = one branch/worktree/agent, sized to finish in well under one limit window (target < 30 min).
+2. Agents: `wip:` commit AND push after each meaningful change (never leave work only uncommitted); write the final report to `docs/ops/reports/<item-id>.md` on the docs branch (not only in chat); chat hand-back is a 5-line pointer to that file.
+3. Reviews are separate items, one reviewer per PR head, exact SHA recorded; review reports also go to `docs/ops/reports/`.
+4. After each item: update status below + FOLLOPS-CHECKPOINT.md, push docs branch.
+5. If a limit hit mid-item: mark `RESUME <agent id>`; on next Continue resume that agent first.
+6. Keep own throwaway DB clusters under /var/tmp; stop only what was started.
+
+## Queue (status: DONE / RESUME / TODO / OWNER)
+| ID | Item | Status |
+|---|---|---|
+| A2-impl | Repeatable migrations #38/#40/#48 (+ stack merges) | DONE (47aec2d, 08acb3b, d5455a7; #43 34fe890, #49 d3edf8f, #55 cd21b95) |
+| A2-sec | Security review of migrations | DONE (PASS; MEDIUM fixed d5455a7) |
+| A2-sec-delta | Security re-check of d5455a7 delta only | DONE: PASS (A2-sec-delta.md, 428bf14); LOW: marker-string function check, differently named trigger/rule adopted |
+| A2-qa | QA review of migrations at exact heads | DONE: PASS x3 (report docs/ops/reports/A2-qa.md, feffe99). LOW: #48 clean-install catalog differs from baseline (token_hash UNIQUE constraint became same-named unique index; no ON CONFLICT ON CONSTRAINT use) - disclose in release packet; 4 surviving mutants on #48 verifier (phone/label check, prosecdef, prosrc) - optional hardening; 20261021172932 not re-runnable (untouched) |
+| A3 | Reconciliation doc reviewed: all SELECT, decision tree stops on mismatch | DONE (doc); hosted run = OWNER (or owner-authorized read-only agent) |
+| A4 | Baseline plan docs/ops/HOSTED-BASELINE-PLAN-2026-12.md | DONE (plan); execution = OWNER |
+| A5a | integration/2026-12d created, head 6c6671a (see INTEGRATION-CANDIDATE-2026-12d.md); #42 excluded | DONE |
+| A5b | tsc/full suite/build/12 api/scans on 12d | DONE (npm ci not re-run; node_modules shared) |
+| A5c | real-PG suites on 12d 110/110 | DONE; ordered chain evidence = A2-qa report |
+| A5d | Mocked browser smoke on 12d 10d17fe | DONE: functional PASS (BROWSER-SMOKE-integration-2026-12d.md 26711bb); mocked, not live acceptance |
+| A5-review | Independent security+QA review of 12d manual merges | DONE: security PASS (A5-sec.md 2c532dd), QA PASS with MEDIUM test gap (A5-qa.md ba61439) FIXED in 10d17fe (new test; both mutants now caught). Advisory: lenient cron when CRON_SECRET unset is dev-only transitional |
+| B3-prep | Strict cron rebuilt on #49: draft PR #56 branch fix/cron-strict-after-runnow head ca48f18 (supersedes #42; report reports/B3-prep.md) | DONE (impl); review B3-rev TODO |
+| B3-rev | Security+QA review of #56 | DONE: security PASS (B3-sec.md), QA PASS (B3-qa.md); MEDIUM test gap + duplicate FILE_MAP line fixed in c265d26 (1241 tests). #56 head now c265d26. Note: #56 base lacks #46; when #56 joins integration/2026-12d the hand-merged gate needs only mode 'strict' (+ matching test updates) |
+| B1 | Release packet: #37/#39 transitional cron | DONE (release-packets/PACKET-B1-transitional-cron.md) |
+| B2 | Release packet: #41,#44,#45,#46,#47,#48,#49,#55 (security core) | DONE (release-packets/PACKET-B2-security-core.md) |
+| B3 | Release packet: #56 strict cron (replaces #42) (blocked until CRON_SECRET verified + scheduled run verified + #49 compatible) | OWNER |
+| B2-rev | Fresh independent security+QA review of B2 stack at merged-up heads #49 d3edf8f and #55 cd21b95 (merge-ups were docs/migration merges; not separately reviewed) | TODO |
+| C1 | Companion build requirements, phone acceptance checklist, device inventory template | DONE (docs/ops/COMPANION-ROLLOUT-2026-12.md); real-device tests and builds remain OWNER, never compiled |
+| D1 | Response-time inputs list for owner (hours, holidays, timezone, out-of-hours, first meaningful response); packet #50/#51/#53 | DONE (release-packets/PACKET-D-operations.md; RESPONSE-TIME-OWNER-INPUTS.md) |
+| E1 | Social packet #38/#40/#43; reconcile vs DHD-Social-Media-Master-Plan | DONE (release-packets/PACKET-E-social.md) |
+| F1 | Automation/AI packet #52/#54; AI provider recommendation; retention from replay window | TODO |
+| G1 | Acceptance matrix + staff SOPs | TODO |
+| M1 | docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md + release ledger | TODO |
+| M2 | Sync TASK_BOARD / ROADMAP / CHANGELOG / FILE_MAP / owner decision register | TODO |
+
+## Owner-gated (never mine)
+CRON_SECRET set and verified; any merge/deploy/hosted migration/flag/credential change; confirm dev-default policies; install patched companion apps on every phone; approve migration order; run read-only reconciliation queries; AI provider/data policy; business hours/holidays.
