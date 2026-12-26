@@ -30,7 +30,7 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | B2 | Release packet: #41,#44,#45,#46,#47,#48,#49,#55 (security core) | DONE (release-packets/PACKET-B2-security-core.md) |
 | B3 | Release packet: #56 strict cron (replaces #42) (blocked until CRON_SECRET verified + scheduled run verified + #49 compatible) | OWNER |
 | B2-rev | Fresh independent security+QA review of B2 stack at merged-up heads #49 d3edf8f and #55 cd21b95 (merge-ups were docs/migration merges; not separately reviewed) | TODO |
-| C1 | Companion build requirements, phone acceptance checklist, device inventory template | TODO |
+| C1 | Companion build requirements, phone acceptance checklist, device inventory template | DONE (docs/ops/COMPANION-ROLLOUT-2026-12.md); real-device tests and builds remain OWNER, never compiled |
 | D1 | Response-time inputs list for owner (hours, holidays, timezone, out-of-hours, first meaningful response); packet #50/#51/#53 | TODO |
 | E1 | Social packet #38/#40/#43; reconcile vs DHD-Social-Media-Master-Plan | TODO |
 | F1 | Automation/AI packet #52/#54; AI provider recommendation; retention from replay window | TODO |
