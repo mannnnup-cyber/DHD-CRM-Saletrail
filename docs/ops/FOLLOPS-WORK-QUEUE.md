@@ -33,7 +33,7 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | C1 | Companion build requirements, phone acceptance checklist, device inventory template | DONE (docs/ops/COMPANION-ROLLOUT-2026-12.md); real-device tests and builds remain OWNER, never compiled |
 | D1 | Response-time inputs list for owner (hours, holidays, timezone, out-of-hours, first meaningful response); packet #50/#51/#53 | DONE (release-packets/PACKET-D-operations.md; RESPONSE-TIME-OWNER-INPUTS.md) |
 | E1 | Social packet #38/#40/#43; reconcile vs DHD-Social-Media-Master-Plan | DONE (release-packets/PACKET-E-social.md) |
-| F1 | Automation/AI packet #52/#54; AI provider recommendation; retention from replay window | PACKET-F-automation-ai.md DONE (complete, 12 sections, found uncommitted and committed by orchestrator; not independently re-read); RESUME agent a3a449203d319ebc9 only for docs/ops/AI-PROVIDER-RECOMMENDATION.md (not yet written) incl. identifier-retention recommendation from replay window |
+| F1 | Automation/AI packet #52/#54; AI provider recommendation; retention from replay window | DONE (release-packets/PACKET-F-automation-ai.md; AI-PROVIDER-RECOMMENDATION.md incl. section 8 retention; recommendation only, NOT APPROVED) |
 | G1 | Acceptance matrix + staff SOPs | TODO |
 | M1 | docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md + release ledger | TODO |
 | M2 | Sync TASK_BOARD / ROADMAP / CHANGELOG / FILE_MAP / owner decision register | TODO |
