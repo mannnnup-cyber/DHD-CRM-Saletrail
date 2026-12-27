@@ -36,8 +36,8 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | F1 | Automation/AI packet #52/#54; AI provider recommendation; retention from replay window | DONE (release-packets/PACKET-F-automation-ai.md; AI-PROVIDER-RECOMMENDATION.md incl. section 8 retention; recommendation only, NOT APPROVED) |
 | G1 | Acceptance matrix + staff SOPs | DONE (docs/ops/ACCEPTANCE-MATRIX-2026-12.md; docs/ops/STAFF-SOPS-DRAFT-2026-12.md; SOPs are DRAFT, NOT APPROVED, NOT IN FORCE; nothing live-verified) |
 | E-43-sec | Fresh security review of #43 @34fe890 | DONE: PASS (reports/E-43-sec.md); LOW: provider.permission owner/manager mapping not separately traced |
-| M1 | docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md + release ledger | TODO |
-| M2 | Sync TASK_BOARD / ROADMAP / CHANGELOG / FILE_MAP / owner decision register | TODO |
+| M1 | docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md + release ledger | DONE (docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md, 9 sections, written by agent cut off before hand-back; committed by orchestrator; not independently re-read) |
+| M2 | Sync TASK_BOARD / ROADMAP / CHANGELOG / FILE_MAP / owner decision register | RESUME agent a865c095c531ad12f (resets 11:40am Bogota); also: independent read-through of the master plan vs packets |
 
 ## Owner-gated (never mine)
 CRON_SECRET set and verified; any merge/deploy/hosted migration/flag/credential change; confirm dev-default policies; install patched companion apps on every phone; approve migration order; run read-only reconciliation queries; AI provider/data policy; business hours/holidays.
