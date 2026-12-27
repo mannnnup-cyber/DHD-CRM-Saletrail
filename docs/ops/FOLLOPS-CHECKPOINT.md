@@ -127,3 +127,7 @@ OWNER NEXT: (a) decide which release group to authorize first (see RC1), (b) set
 ## Update 2026-12-26 (midday): B2 security PASS, E1 done; limit hit
 - B2-sec PASS at #49 d3edf8f / #55 cd21b95 (272cee3). Merge-order note: #46 must merge before or with #47 or crm analyze stays anonymous. E1 PACKET-E-social.md (dc2ccfe): GO conditional code-only with flags unset; NO-GO for hosted migrations until reconciliation and baseline. Gaps: no fresh security review of #43 at 34fe890 (12d covers combined run).
 - Cut off by limit (resets 5:30pm Bogota): B2 QA agent a74c1acc827b0361d, F1 agent a3a449203d319ebc9. Resume both first on next Continue; then G1, M1, M2, security review of #43.
+
+## Update 2026-12-27: B2 QA done (packet corrected); limit hit again
+- B2 packet corrected: mandatory merge order #46 before/with #47, #45 merged separately, counts fixed (reports/B2-qa.md). F1 AI-PROVIDER-RECOMMENDATION.md done (2bc7297; retention recommendation ~35 days raw identifiers or keyed hash, NOT approved).
+- Cut off (resets 11pm Bogota): G1 agent a303a58ac89c22a18, #43 security agent a28d806c72a0d61b8. Then M1 master release plan + ledger, M2 doc sync.
