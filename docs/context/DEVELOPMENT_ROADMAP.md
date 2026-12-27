@@ -4,6 +4,8 @@ Updated 2026-12-13 against master `e0c4c55`. Supersedes the Nov 2 `DEVELOPMENT_R
 
 This document authorizes no implementation, merge, deployment, hosted change, credential change or message. Each packet is started by a work packet under `docs/work-packets/` following `AGENTS.md` (one packet, one branch, one implementation agent, independent QA, security review where AGENTS.md requires it). Start every packet from current master and reuse reviewed donors; never reset master to an old feature tree.
 
+> Status note 2026-12-27: this roadmap is dated 2026-12-13 and its packet statuses lag. Draft PRs #37-#56 now exist for most packets (none merged); release order and gates are in `docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md`. Statuses below are not rewritten here.
+
 ## Rules for sequencing
 
 - Three lanes run in parallel only where files do not overlap. Reliability work (Lane A) is never interrupted by feature work.

@@ -7,6 +7,8 @@ project/validate sanitized unknown reasons without changing mutation authority.
 `tests/browser/label-regressions.mjs` exports synthetic rendered assertions.
 Evidence and limits: `docs/WHATSAPP-LABEL-READ-RECOVERY.md`.
 
+Ops docs (2026-12-27, docs only): `docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md` (release order, ledger), `FOLLOPS-WORK-QUEUE.md`, `FOLLOPS-CHECKPOINT.md`, `OWNER-DECISIONS-2026-12.md`, `MIGRATION-SAFETY-MATRIX-2026-12.md`, `MIGRATION-HISTORY-RECONCILIATION-20261021.md`, `HOSTED-BASELINE-PLAN-2026-12.md`, `COMPANION-ROLLOUT-2026-12.md`, `ACCEPTANCE-MATRIX-2026-12.md`, `STAFF-SOPS-DRAFT-2026-12.md`, `release-packets/*`, `reports/*`. See the master plan for the full list.
+
 This file explains the key files, folders, routes, dependencies, integrations,
 and environment variables in the project. The JSON block is intended to stay
 parseable by AI tools and harness systems.

@@ -189,7 +189,7 @@ Rule: a decision is APPROVED only if `OWNER-DECISIONS-2026-12.md` records an act
 | R7 | `CRON_SECRET` set in Production and the strict-cron cutover | PENDING | Set, redeploy, verify a scheduled 200, then #56 | reports/B3-prep.md, B3-sec.md, B3-qa.md |
 | R8 | F4 phone-policy residuals (7-digit input treated as Jamaican; backfill of legacy contacts without raw `phone`) | PENDING | Decide before #41; backfill needs its own approval | PACKET-B2 s9; WP-F4-CONTACT-RECONCILIATION.md (on the #41 branch) |
 | R9 | Evolution address (`WHATSAPP_MEDIA_ALLOW_INTERNAL_EVOLUTION`) | PENDING | Keep unset unless Evolution is on a private address | PACKET-B2 s5; RELEASE-ORDER-2026-12.md |
-| R10 | Accept non-idempotent-to-repeatable change: A2 repeatable migrations and their LOW caveats | PENDING | Accept after reading the LOW list (section 8) | MIGRATION-SAFETY-MATRIX-2026-12.md; reports/A2-qa.md, A2-sec-delta.md |
+| R10 | Accept the A2 repeatable migrations (#38, #40, #48) and their LOW caveats | PENDING | Accept after reading the LOW list (section 8) | MIGRATION-SAFETY-MATRIX-2026-12.md; reports/A2-qa.md, A2-sec-delta.md |
 | R11 | Hosted migration history path for 20261021 (identical, differs, missing) | PENDING (needs owner query results) | Follow the decision tree; never rerun; any `migration repair` is owner-approved only | MIGRATION-HISTORY-RECONCILIATION-20261021.md |
 | R12 | Recovery copy and baseline, given the Free plan | PENDING | Run baseline and take the copy even under the waiver | HOSTED-BASELINE-PLAN-2026-12.md |
 | R13 | Studio user-deletion foreign keys (accept deactivate-not-delete, or a reviewed ON DELETE SET NULL variant) | PENDING | Decide before applying `20261018000100` | PACKET-E s4; MIGRATION-SAFETY-MATRIX item 1 |

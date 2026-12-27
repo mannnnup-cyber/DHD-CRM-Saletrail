@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-27 — Ops docs set and release state (docs only, branch `docs/social-media-wacrm-roadmap-2026-12-13`, PR #37)
+
+- **Added under `docs/ops/`:** `FOLLOPS-MASTER-RELEASE-PLAN.md` (release order, owner action list, decision register, empty release ledger), `FOLLOPS-WORK-QUEUE.md`, `FOLLOPS-CHECKPOINT.md`, `FOLLOPS-DEVELOPMENT-RUNBOOK.md`, `OWNER-DECISIONS-2026-12.md`, `REVIEW-EVIDENCE-2026-12.md`, `SECURITY-RELEASE-CANDIDATE-1.md`, `INTEGRATION-CANDIDATE-2026-12d.md`, `BROWSER-SMOKE-integration-2026-12b/c/d.md`, `MIGRATION-SAFETY-MATRIX-2026-12.md`, `MIGRATION-HISTORY-RECONCILIATION-20261021.md`, `HOSTED-BASELINE-PLAN-2026-12.md`, `COMPANION-ROLLOUT-2026-12.md`, `RESPONSE-TIME-OWNER-INPUTS.md`, `AI-PROVIDER-RECOMMENDATION.md`, `ACCEPTANCE-MATRIX-2026-12.md`, `STAFF-SOPS-DRAFT-2026-12.md` (draft, not in force), `release-packets/PACKET-B1/B2/D/E/F`, `reports/*`.
+- **State:** PRs #37-#56 are all open drafts; master is still `e0c4c55`. Nothing merged, deployed, migrated, enabled or sent. Only owner decisions recorded: temporary backup waiver and standing policies (`OWNER-DECISIONS-2026-12.md`). Release ledger has zero executed entries.
+- **Not changed:** application code, database, hosted configuration, providers, credentials, messages.
+
 ## 2026-12-15 — Release order and integration plan (`docs/RELEASE-ORDER-2026-12.md`)
 
 - Documents branch stacking, overlaps, migration ordering, new dependencies (#38) and the cron trap; backed by a local trial merge of #39+#41+#38+#40+#42 (no source conflicts; 904 passed/13 skipped; tsc and build clean). Nothing merged or deployed.

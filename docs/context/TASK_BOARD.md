@@ -1,5 +1,9 @@
 # Task Board — FollOps
 
+## FollOps release state sync — 2026-12-27
+
+Pointer entry only; the sections below are older and their "Planned" statuses lag the draft PRs. Authoritative state: `docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md` (PR table, release order, owner action list, decision register, release ledger) and `docs/ops/FOLLOPS-WORK-QUEUE.md`. PRs #37-#56 are open drafts; master `e0c4c55`; nothing merged, deployed, migrated, enabled or sent. All merge, deploy, hosted migration, credential, flag, live-send, live-post, external-AI, forwarding-test and spend steps are owner-gated and NOT YET AUTHORIZED. Blockers: 20261021 hosted migration history reconciliation, hosted baseline and recovery copy, `CRON_SECRET` set and verified before strict cron (#56), companion build/test/install before `DEVICE_TOKEN_ENFORCE`.
+
 ## Social media and CRM enhancement roadmap — 2026-12-13
 
 Assessment and planning only; no code, hosted, provider or message change. Unified plan: `docs/context/DEVELOPMENT_ROADMAP.md`. Evidence: `docs/SOCIAL-WACRM-RECONCILIATION-2026-12-13.md`. Master `e0c4c55`.
