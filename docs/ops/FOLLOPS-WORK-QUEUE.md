@@ -34,7 +34,7 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | D1 | Response-time inputs list for owner (hours, holidays, timezone, out-of-hours, first meaningful response); packet #50/#51/#53 | DONE (release-packets/PACKET-D-operations.md; RESPONSE-TIME-OWNER-INPUTS.md) |
 | E1 | Social packet #38/#40/#43; reconcile vs DHD-Social-Media-Master-Plan | DONE (release-packets/PACKET-E-social.md) |
 | F1 | Automation/AI packet #52/#54; AI provider recommendation; retention from replay window | DONE (release-packets/PACKET-F-automation-ai.md; AI-PROVIDER-RECOMMENDATION.md incl. section 8 retention; recommendation only, NOT APPROVED) |
-| G1 | Acceptance matrix + staff SOPs | RESUME agent a303a58ac89c22a18 (cut off by limit; check git log/status for partial files ACCEPTANCE-MATRIX-2026-12.md, STAFF-SOPS-DRAFT-2026-12.md) |
+| G1 | Acceptance matrix + staff SOPs | DONE (docs/ops/ACCEPTANCE-MATRIX-2026-12.md; docs/ops/STAFF-SOPS-DRAFT-2026-12.md; SOPs are DRAFT, NOT APPROVED, NOT IN FORCE; nothing live-verified) |
 | E-43-sec | Fresh security review of #43 @34fe890 (-> reports/E-43-sec.md) | RESUME agent a28d806c72a0d61b8 |
 | M1 | docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md + release ledger | TODO |
 | M2 | Sync TASK_BOARD / ROADMAP / CHANGELOG / FILE_MAP / owner decision register | TODO |
