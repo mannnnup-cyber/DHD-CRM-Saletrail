@@ -38,6 +38,10 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | E-43-sec | Fresh security review of #43 @34fe890 | DONE: PASS (reports/E-43-sec.md); LOW: provider.permission owner/manager mapping not separately traced |
 | M1 | docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md + release ledger | DONE (docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md, 9 sections, written by agent cut off before hand-back; committed by orchestrator; not independently re-read) |
 | M2 | Sync TASK_BOARD / ROADMAP / CHANGELOG / FILE_MAP (pointer entries only; owner decision register is in FOLLOPS-MASTER-RELEASE-PLAN.md s4.2) | DONE (docs/context/TASK_BOARD.md, DEVELOPMENT_ROADMAP.md, CHANGELOG.md, FILE_MAP.md; their older status sections remain stale, stated in master plan s7) |
+| X1 | Standalone packet for #56 strict cron (PACKET-B3); note #56 delta ca48f18..c265d26 is tests+docs only, reviewed PASS at ca48f18 (B3-sec/B3-qa) | TODO |
+| X2 | Fix stale statements: acceptance matrix and checkpoint FINAL STATE still call migrations 20261018000100/20261213000100/20261217000100 non-idempotent (superseded by A2); PACKET-E vs 12d: state clearly that 12d includes #43 34fe890 | TODO |
+| X3 | Refresh stale TASK_BOARD/ROADMAP status sections (WP-SOCIAL-01/02, OPS-01, WA-01, AUTO-01, AI-01 still "Planned") | TODO |
+| X4 | Owner-gated now (nothing for me): see FOLLOPS-MASTER-RELEASE-PLAN.md s4 owner action list; R15 social policy not recorded as approved in OWNER-DECISIONS (ask owner to confirm) | OWNER |
 
 ## Owner-gated (never mine)
 CRON_SECRET set and verified; any merge/deploy/hosted migration/flag/credential change; confirm dev-default policies; install patched companion apps on every phone; approve migration order; run read-only reconciliation queries; AI provider/data policy; business hours/holidays.
