@@ -2,6 +2,8 @@
 
 ## FollOps release state sync — 2026-12-27
 
+Status refresh 2026-12-30: the WP-SOCIAL-01/02, WP-OPS-01, WP-WA-01, WP-AUTO-01 and WP-AI-01 rows in the next section now say `implemented, draft PR, reviewed, not released` with PR numbers; older "Planned" text is marked SUPERSEDED (convention: `docs/ops/FOLLOPS-CHECKPOINT.md`). Other "Planned" rows further down were not reviewed one by one: not verified.
+
 Pointer entry only; the sections below are older and their "Planned" statuses lag the draft PRs. Authoritative state: `docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md` (PR table, release order, owner action list, decision register, release ledger) and `docs/ops/FOLLOPS-WORK-QUEUE.md`. PRs #37-#56 are open drafts; master `e0c4c55`; nothing merged, deployed, migrated, enabled or sent. All merge, deploy, hosted migration, credential, flag, live-send, live-post, external-AI, forwarding-test and spend steps are owner-gated and NOT YET AUTHORIZED. Blockers: 20261021 hosted migration history reconciliation, hosted baseline and recovery copy, `CRON_SECRET` set and verified before strict cron (#56), companion build/test/install before `DEVICE_TOKEN_ENFORCE`.
 
 ## Social media and CRM enhancement roadmap — 2026-12-13
@@ -10,15 +12,18 @@ Assessment and planning only; no code, hosted, provider or message change. Unifi
 
 | Task | Owner | Status | Notes |
 | --- | --- | --- | --- |
-| WP-SOCIAL-01 Content Studio refresh onto master | AI | Planned | NEXT. Trial applied BB-01..07 with no source conflicts, tsc clean, 692/701 tests (9 environmental). Draft PR only; no merge. Packet: `docs/work-packets/planning/WP-SOCIAL-01-STUDIO-REFRESH.md` |
-| WP-SOCIAL-02 Draft-pack importer | AI | Planned | After 01. Not implemented anywhere today |
+| WP-SOCIAL-01 Content Studio refresh onto master | AI | Review (implemented, draft PR #38 47aec2d, reviewed, NOT released; updated 2026-12-30) | [Older text, SUPERSEDED 2026-12-30: "Planned, NEXT".] Trial applied BB-01..07 with no source conflicts, tsc clean, 692/701 tests (9 environmental). Draft PR only; no merge. Packet: `docs/work-packets/planning/WP-SOCIAL-01-STUDIO-REFRESH.md` |
+| WP-SOCIAL-02 Draft-pack importer | AI | Review (implemented, draft PRs #40 08acb3b importer and #43 34fe890 media attach, reviewed, NOT released; updated 2026-12-30) | [Older text, SUPERSEDED 2026-12-30: "Planned. Not implemented anywhere today".] Stack #43 on #40 on #38; packet `docs/ops/release-packets/PACKET-E-social.md` |
 | WP-SOCIAL-03 Hosted staging and one live post | Owner+AI | Blocked | Owner: native Postgres connection or verified backup (blocked since Oct 20), exact asset/caption/account/time |
-| WP-OPS-01 Response-time and assignment metrics | AI | Planned | Prerequisite for the response-SLA KPI; waits for WhatsApp stability |
-| WP-SOCIAL-04 / 06 Funnel attribution; inbox-to-CRM routing | AI | Planned | 04 after SOCIAL-03, OPS-01, F4, F5; 06 after SOCIAL-03, F4 |
-| Automation endpoint auth (`api/crm.ts:649-651`) | Owner+AI | Pending | Verified 2026-12-13: open to any caller while `CRON_SECRET` is unset; ignores Vercel's Bearer header. Fix the header check before setting the secret. Same item as Step 14 above |
-| WP-WA-01 Evolution delivery/read receipts | AI | Planned | `api/whatsapp.ts:277` ignores ack events; observe payload first |
-| WP-AUTO-01, WP-FLOW-01, WP-AI-01 | AI | Planned | WACRM-derived, adapted; human-sent, no auto-send first |
-| Close PR #14 (WooCommerce, superseded by #30/#34/#36) | Owner | Pending | Confirm resumable-sync design not needed |
+| WP-OPS-01 Response-time and assignment metrics | AI | Review (implemented, draft PR #50 11c27a0, reviewed, NOT released; updated 2026-12-30; business hours and other inputs still pending owner) | [Older: SUPERSEDED 2026-12-30 "Planned".] Prerequisite for the response-SLA KPI; waits for WhatsApp stability |
+| WP-SOCIAL-04 / 06 Funnel attribution; inbox-to-CRM routing | AI | Planned (06 not started). Draft PR #53 9a04ce8 attribution exists, reviewed, NOT released; whether it fully covers WP-SOCIAL-04 is not verified (updated 2026-12-30) | 04 after SOCIAL-03, OPS-01, F4, F5; 06 after SOCIAL-03, F4 |
+| Automation endpoint auth (`api/crm.ts:649-651`) | Owner+AI | Pending: fix implemented as draft PRs #39 (lenient, B1), #49 (session or cron proof), #56 (strict, B3; supersedes #42); none released; owner must set and verify `CRON_SECRET` first (updated 2026-12-30) | Verified 2026-12-13: open to any caller while `CRON_SECRET` is unset; ignores Vercel's Bearer header. Fix the header check before setting the secret. Same item as Step 14 above |
+| WP-WA-01 Evolution delivery/read receipts | AI | Review (implemented, draft PR #51 b64fa02, reviewed, NOT released, flag off; updated 2026-12-30) | [Older: SUPERSEDED 2026-12-30 "Planned".] `api/whatsapp.ts:277` ignores ack events; observe payload first |
+| WP-AUTO-01 automation foundation | AI | Review (implemented, draft PR #52 20cf518, reviewed, NOT released, flag off; updated 2026-12-30) | Human-sent, no auto-send first; owner policy D4 P10 |
+| WP-AI-01 guided AI drafts | AI | Review (implemented, draft PR #54 5b0594f, reviewed, NOT released, flag off, no provider wired; updated 2026-12-30) | AI prepares drafts, staff review and send; owner policy D4 P8-P9 |
+| WP-FLOW-01 | AI | Planned | Not started |
+| (older combined row, SUPERSEDED 2026-12-30 by the three rows above) WP-AUTO-01, WP-FLOW-01, WP-AI-01 | AI | Planned | WACRM-derived, adapted; human-sent, no auto-send first |
+| Close PR #14 (WooCommerce, superseded by #30/#34/#36) | Owner | Pending | Confirm resumable-sync design not needed. Assessment and recommendation (not executed): `docs/ops/PR-TRIAGE-14-15-42.md` (2026-12-30) |
 | Decide fate of `docs/state-reconciliation-2026-11-02` | Owner | Pending | Its roadmap is superseded; other files exist only there |
 | `resolveContact` unescaped email filter (`api/contacts.ts:27`) | AI | Planned | Fix inside F4 reconciliation; same class as the fixed WooCommerce finding |
 

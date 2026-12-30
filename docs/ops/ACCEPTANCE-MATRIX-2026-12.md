@@ -2,6 +2,10 @@
 
 Status: EVIDENCE SUMMARY. Prepared 2026-12-27 from repo docs on the docs branch only (release packets, reports, checkpoint, smoke reports). Nothing was re-run for this document. Nothing is deployed and nothing here authorizes a merge, deploy, migration, flag or credential change (OWNER-DECISIONS-2026-12.md D2).
 
+## Superseded statements (2026-12-30)
+- Earlier documents (MIGRATION-SAFETY-MATRIX-2026-12.md, the FINAL STATE in FOLLOPS-CHECKPOINT.md) called migrations 20261018000100, 20261213000100 and 20261217000100 non-idempotent: SUPERSEDED 2026-12-26 by A2 (repeatable at #38 47aec2d, #40 08acb3b, #48 d5455a7). Rows A6, A15, A19 and A31 below already reflect the repeatable versions (real-PG, QA PASS). At the time of this review no row in this matrix itself repeated the old non-idempotent statement: not re-verified line by line beyond a text search for "idempot", "rerun" and "repeatab". `20261021172932` remains not re-runnable.
+- #42 is superseded by #56 (c265d26); see release-packets/PACKET-B3-strict-cron.md. Convention for superseded notes: FOLLOPS-CHECKPOINT.md "Superseded-note convention".
+
 ## How to read this
 
 - **Status** uses exactly: Passed / Failed / Not tested / Blocked by credentials / Blocked by owner decision / Deferred.

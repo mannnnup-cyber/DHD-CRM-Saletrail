@@ -37,9 +37,11 @@ This document authorizes no implementation, merge, deployment, hosted change, cr
 
 ## B. Social lane (new)
 
-Next packet is **WP-SOCIAL-01**.
+Next packet is **WP-SOCIAL-01**. [SUPERSEDED 2026-12-30: WP-SOCIAL-01 is implemented as draft PR #38; see the status lines under each packet heading and `docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md`. Owner policies: `docs/ops/OWNER-DECISIONS-2026-12.md` D4.]
 
 ### WP-SOCIAL-01 Content Studio refresh onto current master — NEXT
+
+> Status 2026-12-30: implemented as draft PR #38 (47aec2d), reviewed (security and QA PASS), not released. SUPERSEDED 2026-12-30: the "NEXT / not started" status in this heading.
 - **Objective:** put the already-built publishing core on master's lineage without enabling it, so later packets can use its tables and code.
 - **Reuse:** `feat/brightbean-content-studio` commits BB-01..BB-07 (`d38b7e7`, `6ac7bac`, `ca8d86d`, `40429fc`, `3bbeb8a`, `c38d741`, `7315ec2`). A discarded trial applied them to `e0c4c55` with no source conflicts, `tsc` clean, 692 of 701 tests passing (9 environmental, see reconciliation section 1).
 - **Missing:** the port as a reviewable branch; truthful "not initialized" state while tables are absent; docs updates; migration timestamp handling (`20261018000100` sorts before master's `20261021172932`).
@@ -49,6 +51,8 @@ Next packet is **WP-SOCIAL-01**.
 - **Risks and decisions:** merge timing (auto-deploy); where the migration sits relative to the WhatsApp read-state migration; none requires the owner until the merge decision.
 
 ### WP-SOCIAL-02 Draft-pack importer
+
+> Status 2026-12-30: implemented as draft PR #40 (08acb3b, importer) and #43 (34fe890, media attach), reviewed, not released. SUPERSEDED 2026-12-30: "not implemented".
 - **Objective:** import the six-concept pilot (twelve drafts) durably and repeatably, draft-only.
 - **Reuse:** Studio tables, revisions, media checksum rules and approval invalidation; `content/dhd-social-pilot-2026-10` assets, manifest and `IMPLEMENTATION-PROMPT.md`.
 - **Missing:** the importer itself; validation of hashes, MIME, paths and stale times; account mapping; import wizard.
@@ -67,6 +71,8 @@ Next packet is **WP-SOCIAL-01**.
 - **Risks and decisions:** the BB-08 backup blocker; exact asset, caption, account and Jamaica time; BrightBean plan and permissions; AI provider and data use.
 
 ### WP-OPS-01 Assignment and response-time metrics
+
+> Status 2026-12-30: implemented as draft PR #50 (11c27a0), reviewed, not released; business hours and other inputs are still pending the owner. SUPERSEDED 2026-12-30: "planned".
 - **Objective:** measure first response and unassigned load, the data the plan's response-SLA KPI needs.
 - **Reuse:** `whatsapp_chats.assigned_to_user_id`; WACRM idea of ownership and response analytics (adapt gaps only).
 - **Missing:** first-response timestamps per conversation, business-hours definition, dashboard.
@@ -98,6 +104,8 @@ Next packet is **WP-SOCIAL-01**.
 ## C. CRM foundation lane (WACRM-derived, adapted)
 
 ### WP-WA-01 Evolution delivery and read receipts
+
+> Status 2026-12-30: implemented as draft PR #51 (b64fa02), reviewed, not released, flag off. SUPERSEDED 2026-12-30: "planned".
 - **Objective:** show true delivered, read and failed states.
 - **Reuse:** WACRM monotonic status and parked early-status pattern (`message-status-sync.ts`).
 - **Missing:** observed Evolution 2.3.7 `MESSAGES_UPDATE` payload; status columns; handling of late and out-of-order events (`api/whatsapp.ts:277` currently ignores them).
@@ -107,6 +115,8 @@ Next packet is **WP-SOCIAL-01**.
 - **Risks and decisions:** live observation needs owner approval of a controlled test message.
 
 ### WP-AUTO-01 Automation foundation
+
+> Status 2026-12-30: implemented as draft PR #52 (20cf518), reviewed, not released, flag off. SUPERSEDED 2026-12-30: "planned".
 - **Objective:** safe, auditable follow-up automation beyond the daily cron.
 - **Reuse:** `automation_rules` and `automation_runs`, tasks, action list; WACRM claim, stalled-requeue and one-active-run-per-contact ideas.
 - **Missing:** event ledger, transactional outbox with a unique key per outbound action, lease claims, stop conditions (reply, opt-out, order fulfilled), human-approved send. First fix cron authentication: `api/crm.ts:649-651` accepts any caller while `CRON_SECRET` is unset and does not read Vercel's `Authorization: Bearer` header. Setting the secret before the header fix would stop the schedule.
@@ -124,6 +134,8 @@ Next packet is **WP-SOCIAL-01**.
 - **Risks and decisions:** owner approves menu wording and ownership rules.
 
 ### WP-AI-01 Agent-assist reply drafts with knowledge sources
+
+> Status 2026-12-30: first slice implemented as draft PR #54 (5b0594f, guided drafts, no provider wired), reviewed, not released, flag off. SUPERSEDED 2026-12-30: "planned". Knowledge sources not implemented: not verified beyond the PR.
 - **Objective:** faster, consistent replies, human-sent. This already appears as planned work on the task board; do not duplicate it.
 - **Reuse:** WACRM prompt structure (untrusted-content rule, handoff sentinel), Postgres full-text retrieval.
 - **Missing:** DHD FAQ and policy store, source citation in the UI, data minimization, cost cap.

@@ -2,6 +2,8 @@
 
 Status: analysis only. Nothing here authorizes applying any migration. Read from `integration/2026-12c` at `cf275325d6da4db77bec7a9058beddd5061b6c0f`, `supabase/migrations/*`. No hosted system was queried; every statement about hosted state is "unknown" unless the owner supplied it.
 
+**Status note 2026-12-30:** every statement below that calls migrations 20261018000100, 20261213000100 or 20261217000100 "NOT idempotent" or "NOT rerunnable" is SUPERSEDED 2026-12-26 by A2 (repeatable at #38 47aec2d, #40 08acb3b, #48 d5455a7; reports/A2-qa.md, A2-sec-delta.md). Those three are now repeatable (three-times apply left data and schema hashes unchanged; QA PASS). The old text is kept for history and marked inline. `20261021172932` is still not re-runnable.
+
 Policy in force: `OWNER-DECISIONS-2026-12.md` D1 (backup waived while testing; preserve settings, integrations, customer records, associations; destructive migrations NOT authorized; additive and idempotent only; each apply separately authorized).
 
 ## Scope and history facts
@@ -17,12 +19,12 @@ Policy in force: `OWNER-DECISIONS-2026-12.md` D1 (backup waived while testing; p
 | 1 | 20261018000100 brightbean_content_studio (#38) | NEEDS-OWNER-DECISION |
 | 2 | 20261021172932 whatsapp_inbox_read_state (master) | BLOCKED (history mismatch) |
 | 3 | 20261213000100 social_content_pack_import (#40) | NEEDS-OWNER-DECISION (inherits #1) |
-| 4 | 20261217000100 device_tokens (#48) | ADDITIVE-SAFE content, but NOT idempotent: needs owner acceptance of the D1.3 deviation (see note) |
+| 4 | 20261217000100 device_tokens (#48) | ADDITIVE-SAFE, repeatable at d5455a7. [SUPERSEDED 2026-12-26: earlier text said "ADDITIVE-SAFE content, but NOT idempotent: needs owner acceptance of the D1.3 deviation"] |
 | 5 | 20261218000000 whatsapp_delivery_status (#51) | ADDITIVE-SAFE (alters one existing table) |
 | 6 | 20261219000100 automation_foundation (#52) | ADDITIVE-SAFE (prerequisite unverified) |
 | 7 | 20261220000000 ai_reply_drafts (#54) | ADDITIVE-SAFE |
 
-**Idempotence note (owner decision D1.3):** the owner policy allows only additive, idempotent migrations. Migrations 1, 3 and 4 (20261018000100, 20261213000100, 20261217000100) are additive but NOT rerunnable (plain CREATE TABLE/FUNCTION/TRIGGER). They are transactional, so a failed run leaves nothing behind, but a second run fails loudly. Applying them requires either explicit owner acceptance of this deviation, or a follow-up change making them idempotent (IF NOT EXISTS / OR REPLACE / DROP TRIGGER IF EXISTS on their own objects) followed by delta review of the affected PRs (#38, #40, #48). Migrations 5, 6 and 7 are idempotent.
+**[SUPERSEDED 2026-12-26 by A2; kept for history. Migrations 1, 3, 4 are now repeatable at #38 47aec2d, #40 08acb3b, #48 d5455a7; no deviation to accept. Acceptance of their LOW caveats is still pending, release plan R10.]** **Idempotence note (owner decision D1.3):** the owner policy allows only additive, idempotent migrations. Migrations 1, 3 and 4 (20261018000100, 20261213000100, 20261217000100) are additive but NOT rerunnable (plain CREATE TABLE/FUNCTION/TRIGGER). They are transactional, so a failed run leaves nothing behind, but a second run fails loudly. Applying them requires either explicit owner acceptance of this deviation, or a follow-up change making them idempotent (IF NOT EXISTS / OR REPLACE / DROP TRIGGER IF EXISTS on their own objects) followed by delta review of the affected PRs (#38, #40, #48). Migrations 5, 6 and 7 are idempotent.
 
 Proposed apply order (explicit, never CLI auto-order): 1, 3, 4, 5, 6, 7; item 2 only after reconciliation. Items 4-7 do not depend on 1 or 3.
 
@@ -36,7 +38,7 @@ Proposed apply order (explicit, never CLI auto-order): 1, 3, 4, 5, 6, 7; item 2 
 - Destructive ops at migration time: none. Function bodies contain runtime UPDATE/DELETE on the new tables only (e.g. `delete from public.social_memberships`, line 118; UPDATEs on social_posts/operations); they run only when the studio is used.
 - Cascade/FK: `social_attributions.contact_id` and `deal_id` use ON DELETE SET NULL (deleting a contact/deal is not blocked; attribution evidence kept). All `user_profiles` FKs are default NO ACTION.
 - **Not purely additive in effect (honest flag):** once studio rows exist, deleting a `user_profiles` row that owns any of them (memberships, posts, revisions, approvals, operations, audit, campaigns, media, attributions, ai suggestions) is refused by the database. `api/users.ts` action `remove` deactivates the profile and then calls `auth.admin.deleteUser(id)`. Whether that cascades to `user_profiles` is UNKNOWN (the user_profiles DDL is not in the repo). If it does, removing a user who has studio rows would fail after the profile was already set inactive. Owner decision needed (pre-apply item in `docs/BRIGHTBEAN-CONTENT-STUDIO-DELIVERY.md`): accept (deactivate instead of delete users), or add a reviewed `ON DELETE SET NULL` variant (requires nullable columns; not in this file).
-- Idempotent: NO. Plain CREATE TABLE/FUNCTION and a seed INSERT; second run errors on the first object (wrapped in BEGIN/COMMIT, so a failed run leaves nothing).
+- [SUPERSEDED 2026-12-26 by A2 at #38 47aec2d: now repeatable] Idempotent: NO. Plain CREATE TABLE/FUNCTION and a seed INSERT; second run errors on the first object (wrapped in BEGIN/COMMIT, so a failed run leaves nothing).
 - Prerequisites: `user_profiles`, `contacts`, `deals` exist on hosted (unknown, expected). `gen_random_uuid()` built in on PostgreSQL 13+; no CREATE EXTENSION anywhere in the set.
 - After apply with flags off: studio can store drafts/campaigns for owner/manager members; provider writes stay off. Without the migration the studio fails closed (503, proven by `tests/publishing-not-ready.test.ts`).
 - Rollback limits: dropping the 13 tables and 6 functions (all created by this file) removes the feature but destroys any studio content created since; nothing outside the studio is affected. Not undoable without backup: studio content once entered.
@@ -45,7 +47,7 @@ Proposed apply order (explicit, never CLI auto-order): 1, 3, 4, 5, 6, 7; item 2 
 - Creates: table whatsapp_inbox_receipts (PK actor_id+message_id), index whatsapp_inbox_receipts_message_idx, functions wa_inbox_unread, wa_inbox_seen (read `user_profiles`, `whatsapp_messages`); RLS on, service_role grants.
 - Existing tables touched: FKs to user_profiles and whatsapp_messages, both ON DELETE CASCADE (this cascade only deletes the new receipts rows when a parent row is deleted; it never deletes parent rows).
 - Settings/integrations: reads WhatsApp messages (provider = 'evolution'); no config rows. Writes only to its own table.
-- Destructive ops: none. Idempotent: NO (plain CREATE).
+- Destructive ops: none. Idempotent: NO (plain CREATE). [Still correct for 20261021172932: NOT re-runnable. Not affected by A2.]
 - Status issue: hosted history already lists the same logical change as `20261021203508`. Whether the objects exist and match is UNKNOWN. Re-running would fail on the first CREATE if they exist; do not apply. Verdict BLOCKED until reconciliation completes.
 - Rollback: drop the two functions and the table (loses read state only).
 
@@ -54,7 +56,7 @@ Proposed apply order (explicit, never CLI auto-order): 1, 3, 4, 5, 6, 7; item 2 
 - Existing tables touched: adds a trigger to social_approvals (a migration-1 table); FKs to social_workspaces, social_posts, user_profiles (NO ACTION), no cascades.
 - Settings/integrations: none. Pure draft import; no provider call.
 - Existing rows: none read/changed at migration time. Runtime function `social_import_pack` deletes only a speculative draft it just inserted when it loses an insert race (line 90) and updates its own mapping rows.
-- Destructive ops at migration time: none. Idempotent: NO.
+- Destructive ops at migration time: none. Idempotent: NO. [SUPERSEDED 2026-12-26 by A2 at #40 08acb3b: 20261213000100 is now repeatable]
 - Prerequisite: migration 1 applied first (hard dependency). Same user_profiles-deletion caveat as migration 1 (imported_by, actor_id).
 - After apply with flags off: import creates drafts only; imported drafts cannot be approved without media (trigger).
 - Rollback limits: drop trigger, 3 functions, 2 tables. Loses the import mapping; the drafts stay in social_posts and a later re-import would duplicate them.
@@ -63,7 +65,7 @@ Proposed apply order (explicit, never CLI auto-order): 1, 3, 4, 5, 6, 7; item 2 
 - Creates: table device_tokens (stores SHA-256 hash + 8-char prefix only), function device_tokens_guard, trigger device_tokens_guard (BEFORE UPDATE, on its own table); RLS on, no policies, service_role SELECT/INSERT/UPDATE (no DELETE).
 - Existing tables touched: FK created_by -> user_profiles ON DELETE SET NULL (never blocks user removal).
 - Settings/integrations: none read. Used later by the Android companion; with `DEVICE_TOKEN_ENFORCE` unset it is log-only.
-- Destructive ops: none. Idempotent: NO (plain CREATE TABLE/FUNCTION/TRIGGER). Transactional.
+- Destructive ops: none. Idempotent: NO (plain CREATE TABLE/FUNCTION/TRIGGER). Transactional. [SUPERSEDED 2026-12-26 by A2 at #48 d5455a7: now repeatable]
 - Prerequisite: none beyond user_profiles. Behaviour of the code before the table exists: not verified here.
 - Flags off: nothing changes for existing users; tokens exist only after an owner issues them.
 - Rollback: drop trigger, function, table. Loses issued tokens (devices must be re-issued; if enforcement was on, companion gets 401 until then). Nothing else.
