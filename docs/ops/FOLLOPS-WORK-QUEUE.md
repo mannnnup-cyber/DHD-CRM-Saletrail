@@ -41,6 +41,13 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | X1 | Standalone packet for #56 strict cron (PACKET-B3); note #56 delta ca48f18..c265d26 is tests+docs only, reviewed PASS at ca48f18 (B3-sec/B3-qa) | TODO |
 | X2 | Fix stale statements: acceptance matrix and checkpoint FINAL STATE still call migrations 20261018000100/20261213000100/20261217000100 non-idempotent (superseded by A2); PACKET-E vs 12d: state clearly that 12d includes #43 34fe890 | TODO |
 | X3 | Refresh stale TASK_BOARD/ROADMAP status sections (WP-SOCIAL-01/02, OPS-01, WA-01, AUTO-01, AI-01 still "Planned") | TODO |
+| Y1 | Independent review follow-up 2026-12-30 s1: finish X1-X3, standalone #56 packet (PACKET-B3), reconcile checkpoint/acceptance matrix/task board/roadmap/migration safety matrix, mark obsolete statements superseded, assess #14/#15/#42 for closure/archival (unique unreleased work?) | TODO |
+| Y2 | s2: record previously approved owner policies (OWNER-DECISIONS) as approved per owner instruction 2026-12-30; not production authorization; do not re-ask | TODO |
+| Y3 | s3: integration/2026-12e with #55 AND #56, exclude #42, verify real Git ancestry, independent tests (cron auth, Run Now, device endpoints, API authz, social), tsc/full/real-PG/browser, review all substantive changes | TODO |
+| Y4 | s4: Android build of both patched companion apps in isolated env (no publish); keystore investigation without exposing contents; owner-controlled rotation + install procedure; #55 compatibility test | TODO |
+| Y5 | s5: work packets for reporting improvements (human vs automated replies, business hours/holiday config, exclude acknowledgements, partial refunds, net revenue, attribution windows); no invented business rules | TODO |
+| Y6 | s6: final GO/NO-GO packet B1 (#37, #39); B2/B3 sequencing; do not couple strict cron to functional releases | TODO |
+| Y7 | s7: one consolidated report (completed+evidence, blockers, exact owner actions, recommended first release, impossible work) | TODO (last) |
 | X4 | Owner-gated now (nothing for me): see FOLLOPS-MASTER-RELEASE-PLAN.md s4 owner action list; R15 social policy not recorded as approved in OWNER-DECISIONS (ask owner to confirm) | OWNER |
 
 ## Owner-gated (never mine)
