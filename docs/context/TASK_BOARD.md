@@ -15,6 +15,8 @@ Review: branch `feat/content-pack-import` (on `feat/content-studio-refresh` @ `e
 Review: branch `feat/content-studio-refresh` (draft PR #38) holds BB-01..07 on master `e0c4c55`; tsc, 706 tests and build pass; independent QA and security review PASS with no blocker (pre-apply decisions recorded in `docs/BRIGHTBEAN-CONTENT-STUDIO-DELIVERY.md`, notably user-deletion foreign keys). Migration hardened 2026-12-25: `20261018000100_brightbean_content_studio.sql` is now safely repeatable (additive only; verifier aborts the transaction with a clear error on an incompatible same-named table; real PG16 proof, 24 tests incl. 7 mutation proofs). Still unapplied on hosted. Not merged, migrated or deployed. Next: WP-SOCIAL-02 importer (needs this branch), then owner-gated WP-SOCIAL-03.
 ## WP-SEC-06 remaining anonymous endpoints - 2026-12-21
 IMPLEMENTED LOCALLY (branch `feat/device-endpoints` on PR #49 head ad277dc; no PR, not deployed; Security + QA review pending). Companion patch required before `DEVICE_TOKEN_ENFORCE=true`. Evidence: `docs/work-packets/planning/WP-SEC-06-REMAINING-ANONYMOUS-DEVICE-ENDPOINTS.md`.
+## WP-SEC-07 strict cron after Run now — 2026-12-26
+IMPLEMENTED LOCALLY (branch `fix/cron-strict-after-runnow` on `fix/run-now-session-auth`; no PR yet). Owner-gated: set `CRON_SECRET` in Vercel production and verify a scheduled run BEFORE merge. Supersedes PR #42. See `docs/work-packets/planning/WP-SEC-07-CRON-STRICT-AFTER-RUNNOW.md`.
 
 ## WP-RUNNOW-01 Settings Run now session auth — 2026-12-18
 IMPLEMENTED LOCALLY (branch `fix/run-now-session-auth`, on `feat/device-token`; no PR, not deployed; Security + QA review pending). Evidence: `docs/work-packets/planning/WP-RUNNOW-01.md`.
