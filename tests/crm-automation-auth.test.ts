@@ -78,12 +78,13 @@ it('does not accept an empty secret, an empty Bearer token, or an empty query va
   expect((await run({}, { secret: '' })).code).toBe(401);
 });
 
-it('lenient mode: with no CRON_SECRET the run proceeds but logs an explicit warning', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+it('strict mode (WP-SEC-07): with no CRON_SECRET the cron proof never passes and the run is rejected (no lenient open path)', async () => {
   await load(undefined);
-  const r = await run();
-  expect(r.code).toBe(200);
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining('CRON_SECRET is not set'));
+  for (const headers of [{}, { authorization: 'Bearer ' }, { 'x-cron-secret': '' }] as any[]) {
+    const r = await run(headers);
+    expect(r.code).toBe(401);
+  }
+  expect(m.from).not.toHaveBeenCalled();
 });
 
 it('other automation actions are not unlocked by cron proof: unauthenticated callers get 401 from the session gate (#44)', async () => {
