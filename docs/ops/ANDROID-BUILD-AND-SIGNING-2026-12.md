@@ -93,7 +93,7 @@ Facts from `keytool -list -v` (public information):
 | Validity | 2026-06-11 to 2053-10-27 |
 | Key / signature | RSA 2048, SHA384withRSA |
 | Certificate SHA-256 | `F8:F2:8C:42:19:C2:2A:11:85:A8:A3:E7:00:D7:31:98:01:44:9A:C1:21:EB:A8:9D:7A:B2:53:26:08:E6:B3:05` |
-| Certificate SHA-1 | `69:7C:1E:B9:0D:77:A8:9E:8C:60:1E:E9:9D:4D:1B:1C:82:7E:40:8C` (as printed by keytool; compare by SHA-256) |
+| Certificate SHA-1 | `69:7C:1E:B9:0D:77:A8:9E:8B:60:1E:E9:9D:4D:1B:1C:82:7E:40:8C` (as printed by keytool; compare by SHA-256) |
 
 ### 2.1 Is it the production signing key, and do installed apps use it?
 - Evidence that it is the production key: `RELEASE.md` says it "is used to sign every release" and that the CI secret `SIGNING_KEY` is the base64 of this very file; CI signs with `KEY_ALIAS`, `KEY_STORE_PASSWORD`, `KEY_PASSWORD` matching these documented values. A keystore created 2026-06-11 and a companion 1.1.9 bump on 2026-06-27 are consistent with it. **Not verified:** that the secret's content equals this file (secret values unreadable; `gh` could not see the repo's secrets or releases: REST returned 404), and that phones' installed APKs carry this certificate.
