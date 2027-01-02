@@ -51,8 +51,8 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | Z0 | 2027-01-02 consolidated prompt s2: GitHub access restored; pushed 10 stranded docs commits (docs branch 72bb39f) and integration/2026-12e (1530497); remote SHAs verified equal to local reviewed versions | DONE |
 | Z1 | s5: browser smoke (mocked) on integration/2026-12e 1530497 + compatibility/flags/secrets checks | DONE (mocked smoke PASS, 3826693; not live acceptance) |
 | Z2 | s6 investigation: companion update system facts (checkVersion/publishVersion in CRM, companion app, CI workflow, versions, device version reporting) -> docs/ops/COMPANION-UPDATE-SYSTEM-2026-12.md (U1, U3, U4, U6, U7 findings + U2 design) | DONE (doc pushed; investigation only, design not implemented) |
-| Z3 | U5: development-only GitHub Actions workflows for both companion repos on dev branches (no secrets/publish) | TODO |
-| Z4 | U2 implementation: secure release publication (CRM side + CI side) with tests; mandatory security+QA review | TODO (after Z2) |
+| Z3 | U5: development-only GitHub Actions workflows for both companion repos on dev branches (no secrets/publish) | DONE (both repos build debug APK in CI; ci/android-dev-build companion 80d023d, calllogsync 42e24d1; companion dev branch needs security-crypto bump to compile; calllogsync needs missing resources) |
+| Z4 | U2 implementation: secure release publication (CRM side + CI side) with tests; mandatory security+QA review | IN PROGRESS (branch feat/release-publish-auth from integration/2026-12e) |
 | Z5 | U1 versioning, U3 update experience, U4 key remediation plan, U6 call-log-sync decision, U7 rollout coordination | TODO (after Z2) |
 | Z6 | s14-19: refresh B1/B2/B3 packets, hosted DB prep docs (stale wording, supabase-citron-envelope identity to confirm), PR housekeeping, consolidated report s22 | TODO (last) |
 | X4 | Owner-gated now (nothing for me): see FOLLOPS-MASTER-RELEASE-PLAN.md s4 owner action list; R15 social policy not recorded as approved in OWNER-DECISIONS (ask owner to confirm) | OWNER |
