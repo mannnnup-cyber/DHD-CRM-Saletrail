@@ -48,6 +48,13 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | Y5 | s5: work packets for reporting improvements (human vs automated replies, business hours/holiday config, exclude acknowledgements, partial refunds, net revenue, attribution windows); no invented business rules | DONE LOCALLY: WP-OPS-02,03 pushed (6235fb6); WP-OPS-04,05,06 local commits 19d5b16/d08b76c/c405ecf, push blocked |
 | Y6 | s6: final GO/NO-GO packet B1 (#37, #39); B2/B3 sequencing; do not couple strict cron to functional releases | DONE (8997aed): PACKET-B1-FINAL-GO-NO-GO.md; technical GO conditional; merge order recommendation #39 before #37 (CHANGELOG conflict); merge of #39 = automatic Production deploy (Deployments API evidence) |
 | Y7 | s7: one consolidated report (completed+evidence, blockers, exact owner actions, recommended first release, impossible work) | TODO (last) |
+| Z0 | 2027-01-02 consolidated prompt s2: GitHub access restored; pushed 10 stranded docs commits (docs branch 72bb39f) and integration/2026-12e (1530497); remote SHAs verified equal to local reviewed versions | DONE |
+| Z1 | s5: browser smoke (mocked) on integration/2026-12e 1530497 + compatibility/flags/secrets checks | TODO |
+| Z2 | s6 investigation: companion update system facts (checkVersion/publishVersion in CRM, companion app, CI workflow, versions, device version reporting) -> docs/ops/COMPANION-UPDATE-SYSTEM-2026-12.md (U1, U3, U4, U6, U7 findings + U2 design) | DONE (doc pushed; investigation only, design not implemented) |
+| Z3 | U5: development-only GitHub Actions workflows for both companion repos on dev branches (no secrets/publish) | TODO |
+| Z4 | U2 implementation: secure release publication (CRM side + CI side) with tests; mandatory security+QA review | TODO (after Z2) |
+| Z5 | U1 versioning, U3 update experience, U4 key remediation plan, U6 call-log-sync decision, U7 rollout coordination | TODO (after Z2) |
+| Z6 | s14-19: refresh B1/B2/B3 packets, hosted DB prep docs (stale wording, supabase-citron-envelope identity to confirm), PR housekeeping, consolidated report s22 | TODO (last) |
 | X4 | Owner-gated now (nothing for me): see FOLLOPS-MASTER-RELEASE-PLAN.md s4 owner action list; R15 social policy not recorded as approved in OWNER-DECISIONS (ask owner to confirm) | OWNER |
 
 ## Owner-gated (never mine)
