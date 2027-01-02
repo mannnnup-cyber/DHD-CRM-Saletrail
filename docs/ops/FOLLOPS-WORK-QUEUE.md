@@ -49,7 +49,7 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 | Y6 | s6: final GO/NO-GO packet B1 (#37, #39); B2/B3 sequencing; do not couple strict cron to functional releases | DONE (8997aed): PACKET-B1-FINAL-GO-NO-GO.md; technical GO conditional; merge order recommendation #39 before #37 (CHANGELOG conflict); merge of #39 = automatic Production deploy (Deployments API evidence) |
 | Y7 | s7: one consolidated report (completed+evidence, blockers, exact owner actions, recommended first release, impossible work) | TODO (last) |
 | Z0 | 2027-01-02 consolidated prompt s2: GitHub access restored; pushed 10 stranded docs commits (docs branch 72bb39f) and integration/2026-12e (1530497); remote SHAs verified equal to local reviewed versions | DONE |
-| Z1 | s5: browser smoke (mocked) on integration/2026-12e 1530497 + compatibility/flags/secrets checks | TODO |
+| Z1 | s5: browser smoke (mocked) on integration/2026-12e 1530497 + compatibility/flags/secrets checks | DONE (mocked smoke PASS, 3826693; not live acceptance) |
 | Z2 | s6 investigation: companion update system facts (checkVersion/publishVersion in CRM, companion app, CI workflow, versions, device version reporting) -> docs/ops/COMPANION-UPDATE-SYSTEM-2026-12.md (U1, U3, U4, U6, U7 findings + U2 design) | DONE (doc pushed; investigation only, design not implemented) |
 | Z3 | U5: development-only GitHub Actions workflows for both companion repos on dev branches (no secrets/publish) | TODO |
 | Z4 | U2 implementation: secure release publication (CRM side + CI side) with tests; mandatory security+QA review | TODO (after Z2) |
@@ -59,3 +59,5 @@ Purpose: survive usage-limit cutoffs and context resets. On "Continue": read thi
 
 ## Owner-gated (never mine)
 CRON_SECRET set and verified; any merge/deploy/hosted migration/flag/credential change; confirm dev-default policies; install patched companion apps on every phone; approve migration order; run read-only reconciliation queries; AI provider/data policy; business hours/holidays.
+
+Note (Z1): `check_original_db.mjs` on master (since commit 60a3b27) contains a Supabase JWT-shaped string (reported as anon-role). Anon keys are designed to be public, but verify the role claim and remove the file from the tree in a reviewed cleanup PR; value deliberately not reproduced here. Owner decision: whether to rotate the anon key.
