@@ -1,8 +1,5 @@
-# Y3 build report: integration/2026-12e (local)
+# Y3 build report
 
-Commands run in `/home/claude/wt-int5` at `1530497` (tree clean):
-- Ancestry: `git ls-remote origin refs/pull/*/head`, fetched into `refs/prs/*`, then `git merge-base --is-ancestor <head> HEAD` for #37-#56. Result: 17 ancestors; #37, #42, #45 not ancestors (reasons in INTEGRATION-CANDIDATE-2026-12e.md).
-- `npx tsc --noEmit`: exit 0. `npx vitest run`: 72 files / 1598 tests passed, 5 files / 110 skipped. `npm run build`: built in 4.7s.
-- Real PG: throwaway PostgreSQL 16 cluster under /var/tmp (deleted), `FOLLOPS_TEST_PG_URL` set; 5 `*.pg.test.ts` files, 110/110.
-- Mutation script (7 mutants, see candidate doc): all killed; files restored; `git status` clean.
-- No commit was needed in the worktree (no code change). Nothing pushed.
+integration/2026-12e local HEAD 153049763e73fe103c6f6eb77567bf03ad57a379 (12d 10d17fe + #56 merge + strict test adaptation). Push blocked (403), so the branch is local only in /home/claude/wt-int5.
+tsc clean; vitest 1598 pass / 110 skipped; build ok; 12 api files; PG16 pg tests 110/110; 6 of 6 gate mutants killed.
+Full detail: docs/ops/INTEGRATION-CANDIDATE-2026-12e.md. Open gap: #45 head 667327b (tests/docs only) not included; #42 excluded by design.
