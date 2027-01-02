@@ -7,6 +7,8 @@ project/validate sanitized unknown reasons without changing mutation authority.
 `tests/browser/label-regressions.mjs` exports synthetic rendered assertions.
 Evidence and limits: `docs/WHATSAPP-LABEL-READ-RECOVERY.md`.
 
+Ops docs (2026-12-27, docs only): `docs/ops/FOLLOPS-MASTER-RELEASE-PLAN.md` (release order, ledger), `FOLLOPS-WORK-QUEUE.md`, `FOLLOPS-CHECKPOINT.md`, `OWNER-DECISIONS-2026-12.md`, `MIGRATION-SAFETY-MATRIX-2026-12.md`, `MIGRATION-HISTORY-RECONCILIATION-20261021.md`, `HOSTED-BASELINE-PLAN-2026-12.md`, `COMPANION-ROLLOUT-2026-12.md`, `ACCEPTANCE-MATRIX-2026-12.md`, `STAFF-SOPS-DRAFT-2026-12.md`, `release-packets/*`, `reports/*`. See the master plan for the full list.
+
 This file explains the key files, folders, routes, dependencies, integrations,
 and environment variables in the project. The JSON block is intended to stay
 parseable by AI tools and harness systems.
@@ -139,7 +141,10 @@ the fixed recovery OTP type. Delivery failure exposes pending status for retry.
     { "file": "docs/context/PROMPT_TEMPLATE.md", "purpose": "Reusable structured prompt format for AI-assisted coding tasks" },
     { "file": "docs/context/INTEGRATIONS.md", "purpose": "Integration architecture/status for all external services" },
     { "file": "docs/context/BRAND.md", "purpose": "Approved FollOps brand direction for future implementation" },
-    { "file": "docs/context/DECISIONS.md", "purpose": "Append-only architectural/product decision log" }
+    { "file": "docs/context/DECISIONS.md", "purpose": "Append-only architectural/product decision log" },
+    { "file": "docs/context/DEVELOPMENT_ROADMAP.md", "purpose": "Unified development roadmap: reliability, social, WACRM-derived packets, sequence and owner decisions" },
+    { "file": "docs/SOCIAL-WACRM-RECONCILIATION-2026-12-13.md", "purpose": "Evidence reconciliation: development status, social gaps, WACRM evaluation" },
+    { "file": "docs/work-packets/planning/WP-SOCIAL-01-STUDIO-REFRESH.md", "purpose": "Planned packet: refresh Content Studio onto current master" }
   ],
   "tooling": [
     { "name": "jsdom", "purpose": "Development-only DOM environment for behavioral recovery UI tests; no application runtime dependency" },
